@@ -2212,7 +2212,7 @@ function renderEngine() {
       <button class="primary" data-eng="start">Start Argus for testing</button>
       <p class="hint">Loads Clef onto the GPU (about 18 GB). Its live loop starts paused, so only your tests use the GPU and no actions fire.</p>`,
     starting: `<p class="status"><i>…</i><span>Starting Argus…</span></p>`,
-    loading: `<p class="status"><i>…</i><span>Argus is loading Clef onto the GPU…</span></p>${stop}`,
+    loading: `<p class="status"><i>…</i><span>${engine.model?.status === "waiting" ? esc(engine.model.detail) : "Argus is loading Clef onto the GPU…"}</span></p>${stop}`,
     ready: `<p class="status good"><i>✓</i><span>Clef is ready. Argus's live loop is ${engine.paused ? "paused" : "running"}.</span></p>${stop}`,
     error: `<p class="status bad"><i>✕</i><span>Clef failed to load: ${esc(engine.model?.detail)}</span></p>${stop}`,
   }[engine.state];

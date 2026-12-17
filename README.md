@@ -45,6 +45,11 @@ On an RTX 4090 a node with five questions takes about 150 ms at the default 896 
 - Python 3.12 and the packages in `requirements.txt`
 - About 19 GB of disk for the model, downloaded on first run
 
+**Sharing the GPU.** If another program holds too much video memory, Argus says which one and how
+much it uses, waits, and loads Clef once there is room. If the GPU fills up while Argus runs, it
+skips frames until memory frees up, then carries on. Every message also goes to
+`argus/logs/argus.log` (or `DIR/logs/argus.log` with `--path`), so you can read back what happened.
+
 ## Install
 
 ```bash

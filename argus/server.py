@@ -107,13 +107,63 @@ HISTORY = 60
 TEST_IDLE_S = 120          # a test camera nobody has used for this long is closed
 MAX_TEST_IMAGE = 20_000_000
 QUIET = False              # --quiet: the terminal only gets startup lines and problems
+LOG_FILE: Path | None = None   # logs/argus.log: every line, quiet or not, for reading back later
 SHOW_NAMES = False         # with several cameras, every line says which one
 
 
 def say(text: str, always: bool = False) -> None:
-    """One timestamped line in the terminal."""
+    """One timestamped line in the terminal, and in logs/argus.log."""
     if always or not QUIET:
         print(f"{time.strftime('%H:%M:%S')}  {text}", flush=True)
+    if LOG_FILE is not None:
+        try:
+            with LOG_FILE.open("a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {text}\n")
+        except OSError:
+            pass
+
+
+# ---- the GPU: Clef needs most of a 24 GB card, so say plainly when something else holds it
+CLEF_NEEDS_MB = 20_000      # Clef-flash's weights plus room to analyse a frame (measured about 19.6 GB)
+GPU_WAIT_SAY_S = 60         # while waiting for memory, repeat the reason this often (or when it changes)
+
+
+def gpu_memory() -> dict | None:
+    """Free and total memory on GPU 0 and the other programs using it, from nvidia-smi."""
+    def query(args):
+        return subprocess.run(["nvidia-smi", *args, "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, timeout=5, check=True).stdout
+    try:
+        free, total = (int(x) for x in query(["--query-gpu=memory.free,memory.total", "-i", "0"]).split(",")[:2])
+        others = []
+        for line in query(["--query-compute-apps=pid,used_memory,process_name"]).splitlines():
+            pid, used, name = (x.strip() for x in line.split(",", 2))
+            if pid.isdigit() and int(pid) != os.getpid() and used.isdigit() and int(used) >= 200:
+                others.append({"pid": int(pid), "mb": int(used), "name": Path(name).name or name})
+        others.sort(key=lambda o: -o["mb"])
+        return {"free_mb": free, "total_mb": total, "others": others}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def gpu_users(mem: dict | None) -> str:
+    if not mem or not mem["others"]:
+        return "no other program is using it"
+    return "also on the GPU: " + ", ".join(f"{o['name']} {o['mb'] / 1024:.1f} GB (pid {o['pid']})" for o in mem["others"])
+
+
+def is_oom(exc: BaseException) -> bool:
+    return type(exc).__name__ == "OutOfMemoryError" or "out of memory" in str(exc).lower()
+
+
+def free_cuda() -> None:
+    import gc
+    gc.collect()
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:
+        pass
 
 
 def shown(path: Path) -> str:
@@ -700,17 +750,49 @@ class Engine(threading.Thread):
         self.actions.update(tree.get("actions") or {}, hits, {**ctx, "frame": original})
         self.recorder.observe(tree.get("record"), outcomes, ctx)
 
+    def wait_for_gpu(self) -> None:
+        """Block until the GPU has room for Clef, saying who holds it meanwhile."""
+        said, said_at = None, 0.0
+        while True:
+            mem = gpu_memory()
+            if mem is None or mem["free_mb"] >= CLEF_NEEDS_MB:
+                if said:
+                    say("✓ The GPU has room now.", always=True)
+                return
+            reason = (f"Waiting for GPU memory: Clef needs about {CLEF_NEEDS_MB / 1000:.0f} GB and "
+                      f"{mem['free_mb'] / 1024:.1f} of {mem['total_mb'] / 1024:.0f} GB is free; {gpu_users(mem)}.")
+            self.model = {"status": "waiting", "detail": reason, "load_s": None}
+            who = [o["pid"] for o in mem["others"]]
+            if who != said or time.time() - said_at >= GPU_WAIT_SAY_S:
+                say("… " + reason + (" Checking every 5 s." if said is None else ""), always=True)
+                said, said_at = who, time.time()
+            time.sleep(5)
+
+    def load_clef(self) -> bool:
+        from clef_client import load
+        while True:
+            self.wait_for_gpu()
+            self.model = {"status": "loading", "detail": "", "load_s": None}
+            say("Loading Clef onto the GPU…", always=True)
+            try:
+                started = time.perf_counter()
+                self.clef = load()
+                self.model = {"status": "ready", "detail": self.clef["name"], "load_s": round(time.perf_counter() - started, 1)}
+                return True
+            except Exception as exc:
+                if not is_oom(exc):
+                    self.model = {"status": "error", "detail": f"{type(exc).__name__}: {exc}", "load_s": None}
+                    say(f"✕ Clef failed to load: {self.model['detail']}", always=True)
+                    return False
+                self.clef = None
+                free_cuda()
+                say(f"✕ The GPU ran out of memory while Clef was loading; {gpu_users(gpu_memory())}. "
+                    "Waiting, then trying again.", always=True)
+                time.sleep(5)
+
     def run(self):
         self.reload_tree()
-        say("Loading Clef onto the GPU…", always=True)
-        try:
-            started = time.perf_counter()
-            from clef_client import load
-            self.clef = load()
-            self.model = {"status": "ready", "detail": self.clef["name"], "load_s": round(time.perf_counter() - started, 1)}
-        except Exception as exc:
-            self.model = {"status": "error", "detail": f"{type(exc).__name__}: {exc}", "load_s": None}
-            say(f"✕ Clef failed to load: {self.model['detail']}", always=True)
+        if not self.load_clef():
             return
         n = len(self.watches)
         say(f"Clef ready in {self.model['load_s']} s. " + ("The live loop is paused." if self.paused else
@@ -736,8 +818,18 @@ class Engine(threading.Thread):
             w.last_ts, w.due = ts, now + self.interval_s
             try:
                 self.analyse(w, camera, frame, ts)
+                if w.error:
+                    say(f"{tag(w.name)}✓ Analysing frames again.", always=True)
                 w.error = None
             except Exception as exc:
+                if is_oom(exc):
+                    free_cuda()
+                    mem = gpu_memory()
+                    problem = "GPU out of memory" + (f" ({mem['free_mb'] / 1024:.1f} GB free; {gpu_users(mem)})" if mem else "")
+                    if (w.error or "").split(" (")[0] != "GPU out of memory":
+                        say(f"{tag(w.name)}✕ {problem}. Skipping frames until there is room.", always=True)
+                    w.error, w.due = problem, now + 5.0
+                    continue
                 problem = f"{type(exc).__name__}: {exc}"
                 if problem != w.error:
                     say(f"{tag(w.name)}✕ analysing a frame failed: {problem}", always=True)
@@ -959,7 +1051,7 @@ def read_sources_file(path: Path) -> list[str]:
 
 
 def main():
-    global QUIET
+    global QUIET, LOG_FILE
     parser = argparse.ArgumentParser(
         prog="argus", formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Run a Clef decision tree on one or more cameras. It prints what it sees; the dashboard is optional.",
@@ -1027,6 +1119,8 @@ the event log and snapshots go to {shown(HERE / 'logs')} and {shown(HERE / 'snap
         parser.error(f"can't use {out_dir} for logs and snapshots: {exc.strerror}")
     if not os.access(out_dir, os.W_OK):
         parser.error(f"can't write to {out_dir}; pick another --path")
+    (out_dir / "logs").mkdir(exist_ok=True)
+    LOG_FILE = out_dir / "logs" / "argus.log"
 
     tree_path = Path(args.tree).expanduser().resolve()
     if not args.paused:   # fail now rather than after the model loads
@@ -1054,6 +1148,7 @@ the event log and snapshots go to {shown(HERE / 'logs')} and {shown(HERE / 'snap
           + (" (saved ones from config.json)" if saved and sources else ""))
     print(f"  pace       {'each camera ' if len(engine.watches) > 1 else ''}at most once every {engine.interval_s:g} s, frames resized to {engine.frame_width} px")
     print(f"  saves to   {shown(out_dir / 'logs')} and {shown(out_dir / 'snapshots')}")
+    print(f"  messages   also kept in {shown(LOG_FILE)}")
     print(f"  dashboard  {'off' if args.no_dashboard else f'http://127.0.0.1:{port} (optional)'}")
     print("  Ctrl+C stops it.", flush=True)
 

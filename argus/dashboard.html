@@ -391,7 +391,8 @@ function render() {
   $('source-label').textContent = many ? `Camera source for ${camera.name}` : 'Camera source';
 
   const m = model.status === 'ready' ? pill('good', '✓', `Model: ${model.detail} ready`)
-          : model.status === 'error' ? pill('bad', '✕', 'Model failed to load') : pill('warn', '…', 'Model: loading');
+          : model.status === 'error' ? pill('bad', '✕', 'Model failed to load')
+          : model.status === 'waiting' ? pill('warn', '…', 'Model: waiting for GPU memory') : pill('warn', '…', 'Model: loading');
   const camOk = camera.status === 'live' || camera.status === 'playing file';
   const c = pill(camOk ? 'good' : camera.status === 'not configured' ? 'bad' : 'warn', camOk ? '✓' : camera.status === 'not configured' ? '✕' : '…', `Camera: ${camera.status}`);
   const l = loop.error ? pill('bad', '✕', 'Loop: error') : loop.paused ? pill('warn', '‖', 'Loop: paused') : pill('good', '✓', 'Loop: running');
@@ -406,7 +407,8 @@ function render() {
   let empty = '';
   if (model.status === 'error') empty = `Clef failed to load: ${model.detail}`;
   else if (camera.status === 'not configured') empty = 'No camera yet. Enter your camera address under this picture and press Connect.';
-  else if (model.status === 'loading') empty = 'Loading Clef onto the GPU (about 18 GB)…';
+  else if (model.status === 'waiting') empty = model.detail;
+  else if (model.status === 'loading') empty = 'Loading Clef onto the GPU (about 20 GB)…';
   else if (!tick) empty = `Waiting for the first frame… (camera: ${camera.status})`;
   $('frame-empty').textContent = empty;
   $('frame-empty').hidden = !!tick;
