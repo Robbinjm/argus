@@ -1,0 +1,17 @@
+# Argus: camera loop, dashboard and event log
+fastapi>=0.110
+uvicorn>=0.29
+opencv-python-headless>=4.9
+numpy>=1.26
+pillow>=10
+
+# Clef-flash, the vision model (downloaded from Hugging Face on first run, about 19 GB).
+# Install the torch build that matches your CUDA from https://pytorch.org if pip picks the wrong one.
+huggingface_hub>=0.25
+torch>=2.11
+transformers>=5.10
+accelerate
+safetensors
+
+# Optional: faster linear-attention kernels for Clef's Qwen3.5 backbone
+# flash-linear-attention

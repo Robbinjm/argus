@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argus</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10);
+    --accent: #257de0; --track: #cce3fd; --neutral-track: #efefef; --neutral-fill: #c2c2c2;
+    --taken: rgba(37,125,224,.07);
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10);
+      --accent: #338ced; --track: #15305a; --neutral-track: #2a2a2a; --neutral-fill: #474747;
+      --taken: rgba(51,140,237,.13);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 16px; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  .sub { color: var(--ink-2); font-size: 12px; }
+  .top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .brand { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border: 1px solid var(--border);
+          border-radius: 999px; background: var(--surface); font-size: 12px; }
+  .pill i { font-style: normal; font-weight: 700; }
+  .pill.good i { color: var(--good); } .pill.warn i { color: var(--warning); } .pill.bad i { color: var(--critical); }
+  .cams { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .cam { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 150px; max-width: 260px; padding: 6px 10px;
+         border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .cam.on { border-color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+  .cam b { font-size: 13px; } .cam span { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+  .cam i { font-style: normal; font-weight: 700; margin-right: 4px; }
+  .cam i.good { color: var(--good); } .cam i.warn { color: var(--warning); } .cam i.bad { color: var(--critical); }
+  .banner { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--critical); border-radius: 8px; background: var(--surface); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .tile { padding: 10px 12px; }
+  .tile .label { color: var(--ink-2); font-size: 12px; }
+  .tile .value { font-size: 22px; font-weight: 600; }
+  .tile .unit { font-size: 12px; font-weight: 400; color: var(--ink-2); margin-left: 3px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  @media (min-width: 1000px) { .cols { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+  .col { display: grid; gap: 12px; min-width: 0; }
+  .card { padding: 14px; min-width: 0; }
+  .frame-wrap { position: relative; aspect-ratio: 16 / 9; background: var(--neutral-track); border-radius: 8px; overflow: hidden; }
+  .frame-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .frame-wrap .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--ink-2); }
+  .headline-label { margin-top: 12px; color: var(--ink-2); font-size: 12px; }
+  .headline { font-size: 26px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+  .describe { margin-top: 6px; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
+  label.ctl { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 12px; }
+  button, select, input[type=text], textarea { font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--axis); border-radius: 6px; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .ask-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ask-row input[type=text], #source { flex: 1 1 220px; min-width: 0; }
+  #source-msg { flex-basis: 100%; margin-top: 0; }
+  .msg { color: var(--ink-2); font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+  .msg.err::before { content: "✕ "; color: var(--critical); font-weight: 700; }
+  .asked { border-top: 1px solid var(--grid); padding-top: 8px; margin-top: 8px; }
+  .events { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+  .events li { display: flex; gap: 10px; padding: 4px 0; border-top: 1px solid var(--grid); }
+  .events li:first-child { border-top: 0; }
+  .act { font-size: 12px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+  .events .bad { color: var(--critical); font-weight: 700; }
+  .events time { color: var(--ink-2); font-variant-numeric: tabular-nums; flex: none; }
+
+  /* decision tree */
+  .node { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 6px; }
+  .node.off { padding: 6px 10px; }
+  .node.off > summary { cursor: pointer; color: var(--ink-2); }
+  .node.off > summary .node-title { font-weight: 500; }
+  .node.off[open] > summary { margin-bottom: 6px; }
+  .node.off .q-head b { font-weight: 500; }
+  .node > header { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-bottom: 6px; }
+  .node-title { font-weight: 600; }
+  .node-id, .node-ms { color: var(--ink-2); font-size: 12px; }
+  .node-ms { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .q { padding: 5px 0; border-top: 1px solid var(--grid); }
+  .q-head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+  .q-head span { color: var(--ink-2); font-size: 12px; }
+  .q-head .sum { margin-left: auto; color: var(--ink); font-size: 13px; }
+  .q-row, .opt { display: flex; gap: 8px; align-items: center; margin-top: 3px; }
+  .meter { position: relative; flex: 1 1 auto; min-width: 60px; height: 8px; border-radius: 4px; background: var(--track); }
+  .meter .fill { height: 100%; border-radius: 4px; background: var(--accent); min-width: 2px; }
+  .meter.neutral { background: var(--neutral-track); }
+  .meter.neutral .fill { background: var(--neutral-fill); }
+  .opt.win .meter .fill { background: var(--accent); }
+  .opt.win .opt-name { font-weight: 600; color: var(--ink); }
+  .opt-name { flex: 0 0 34%; max-width: 170px; color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .th { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1.5px dashed var(--ink-2); }
+  .num { flex: none; width: 34px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .verdict { flex: none; width: 26px; font-size: 12px; font-weight: 600; }
+  .spark { flex: none; }
+  .spark path { fill: none; stroke: var(--axis); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .spark circle { fill: var(--accent); }
+  .branches { list-style: none; margin: 8px 0 0; padding: 0; }
+  .branch { margin-top: 4px; padding: 5px 8px; border-left: 3px solid var(--grid); border-radius: 0 6px 6px 0; }
+  .branch.taken { border-left-color: var(--accent); background: var(--taken); }
+  .rule { display: flex; flex-wrap: wrap; gap: 3px 6px; align-items: baseline; font-size: 13px; }
+  .kw { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--ink-2); }
+  .branch.taken .kw::before { content: "✓ "; color: var(--ink); }
+  .dest { font-weight: 600; }
+  .ref { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-2); font-size: 12px; margin-bottom: 4px; }
+  .legend .swatch { display: inline-block; width: 14px; height: 0; border-top: 1.5px dashed var(--ink-2); vertical-align: middle; margin-right: 4px; }
+  .legend .bar { display: inline-block; width: 3px; height: 12px; background: var(--accent); vertical-align: middle; margin-right: 5px; }
+  #editor { margin-top: 14px; border-top: 1px solid var(--grid); padding-top: 10px; }
+  #editor > summary { cursor: pointer; font-weight: 600; }
+  textarea { width: 100%; height: 420px; margin: 8px 0; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 2; resize: vertical; }
+  code { font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>Argus</h1><span class="sub" id="src"></span></div>
+  <div class="pills" id="pills"></div>
+</header>
+<nav class="cams" id="cams" aria-label="Cameras" hidden></nav>
+<div class="banner" id="offline" hidden>✕ The Argus server is not responding. Is <code>server.py</code> still running?</div>
+<div class="tiles" id="tiles"></div>
+
+<main class="cols">
+  <div class="col">
+    <section class="card">
+      <div class="frame-wrap">
+        <img id="frame" alt="The frame Clef analysed" hidden>
+        <div class="empty" id="frame-empty">Starting…</div>
+      </div>
+      <div class="headline-label">Current state</div>
+      <div class="headline" id="headline">—</div>
+      <div class="describe" id="describe" hidden></div>
+      <div class="sub" id="tickinfo">&nbsp;</div>
+      <form class="controls" id="source-form">
+        <label class="ctl" for="source" id="source-label">Camera source</label>
+        <input type="text" id="source" autocomplete="off" spellcheck="false" maxlength="500"
+               placeholder="rtsp://user:password@192.168.1.50:554/stream, or 0 for the webcam">
+        <button class="primary" id="source-go">Connect</button>
+        <div class="msg" id="source-msg" hidden></div>
+      </form>
+      <div class="controls">
+        <button id="pause">Pause</button>
+        <label class="ctl">Check every
+          <select id="interval">
+            <option value="0">as fast as possible</option><option value="0.5">0.5 s</option><option value="1">1 s</option>
+            <option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option>
+          </select></label>
+        <label class="ctl">Frame width
+          <select id="width">
+            <option value="512">512 px</option><option value="768">768 px</option><option value="896">896 px</option>
+            <option value="1280">1280 px</option><option value="1920">1920 px</option>
+          </select></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Ask the current frame</h2>
+      <form id="ask-form">
+        <div class="ask-row">
+          <input type="text" id="ask-q" maxlength="500" placeholder="Is there a window in the frame?" aria-label="Question">
+          <select id="ask-type" aria-label="Answer type">
+            <option value="noul">yes / no</option><option value="choice">choice</option><option value="score">score</option>
+          </select>
+          <button class="primary" id="ask-go">Ask</button>
+        </div>
+        <div class="ask-row" id="ask-opts-row" hidden>
+          <input type="text" id="ask-opts" aria-label="Options">
+        </div>
+      </form>
+      <div class="sub">Asks Clef about the frame shown above. Pause first to try several questions on the same frame.</div>
+      <div class="msg err" id="ask-msg" hidden></div>
+      <div id="asks"></div>
+    </section>
+
+    <section class="card">
+      <h2>State changes</h2>
+      <div class="sub" id="events-note"></div>
+      <ol class="events" id="events"></ol>
+    </section>
+
+    <section class="card" id="actions-card" hidden>
+      <h2>Actions</h2>
+      <div class="sub" id="actions-note"></div>
+      <ol class="events" id="actions"></ol>
+    </section>
+
+    <section class="card" id="log-card" hidden>
+      <h2>Event log</h2>
+      <div class="sub" id="log-note"></div>
+      <ol class="events" id="log"></ol>
+      <div class="sub">Download as CSV: <a href="/api/events.csv?days=1">last 24 hours</a> · <a href="/api/events.csv?days=7">last 7 days</a> · <a href="/api/events.csv?days=31">last 31 days</a></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Decision tree</h2>
+      <div class="legend">
+        <span><span class="bar"></span>branch taken on this frame</span>
+        <span><span class="swatch"></span>branch threshold</span>
+        <span>▸ collapsed = not reached on this frame (click to open)</span>
+      </div>
+      <div class="msg err" id="tree-err" hidden></div>
+      <div id="tree"><div class="sub">Loading the tree…</div></div>
+      <details id="editor">
+        <summary>Edit the tree (tree.json)</summary>
+        <div class="sub" style="margin-top:6px">Saving checks the tree and applies it on the next frame; the model stays loaded.</div>
+        <textarea id="tree-text" spellcheck="false" aria-label="tree.json"></textarea>
+        <button class="primary" id="tree-save">Save tree</button>
+        <button id="tree-revert">Revert</button>
+        <div class="msg" id="tree-msg" hidden></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const HISTORY = 60;
+let state = null, shownTick = -1, shownTree = -1, editorTree = -1, editorDirty = false;
+let cam = new URLSearchParams(location.search).get('cam') || '', shownCam = null;
+const camQuery = (sep = '?') => cam ? `${sep}cam=${encodeURIComponent(cam)}` : '';
+function chooseCam(name) {
+  cam = name; shownTick = -1;
+  history.replaceState(null, '', name ? `?cam=${encodeURIComponent(name)}` : location.pathname);
+  poll(true);
+}
+const asks = [];
+const openNodes = new Set();  // unreached nodes the viewer has expanded
+
+// ---- small pieces -----------------------------------------------------------
+function spark(values, max) {
+  const W = 64, H = 18, pts = (values || []).slice(-HISTORY), off = HISTORY - pts.length;
+  let d = '', pen = false, last = null;
+  pts.forEach((v, i) => {
+    if (v == null) { pen = false; last = null; return; }
+    const x = 2 + ((off + i) / (HISTORY - 1)) * (W - 4), y = H - 2 - (v / max) * (H - 4);
+    d += (pen ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
+    pen = true; last = [x, y];
+  });
+  const dot = last ? `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2"/>` : '';
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="${d}"/>${dot}</svg>`;
+}
+
+function noulHtml(qid, q, a, marks, hist) {
+  const p = a.noul;
+  const ticks = (marks || []).map((t) => `<i class="th" style="left:${t * 100}%" title="Branch threshold ${t}"></i>`).join('');
+  return `<div class="q"><div class="q-head"><b>${esc(qid)}</b><span>${esc(q.instructions || '')}</span></div>
+    <div class="q-row" title="${esc(qid)}: ${p.toFixed(2)} probability of yes">
+      <div class="meter"><div class="fill" style="width:${p * 100}%"></div>${ticks}</div>
+      <span class="num">${p.toFixed(2)}</span><span class="verdict">${p >= 0.5 ? 'Yes' : 'No'}</span>${hist ? spark(hist, 1) : ''}
+    </div></div>`;
+}
+
+function optionRows(rows) {
+  return rows.map((r) => `<div class="opt${r.win ? ' win' : ''}" title="${esc(r.title)}: ${r.p.toFixed(2)}">
+      <span class="opt-name">${esc(r.name)}</span>
+      <div class="meter neutral"><div class="fill" style="width:${r.p * 100}%"></div></div>
+      <span class="num">${r.p.toFixed(2)}</span></div>`).join('');
+}
+
+function choiceHtml(qid, q, a) {
+  const rows = Object.keys(q.criteria).map((id) => ({name: id, title: `${id} (${q.criteria[id]})`, p: a.probabilities[id] ?? 0, win: id === a.choice}));
+  return `<div class="q"><div class="q-head"><b>${esc(qid)}</b><span>${esc(q.instructions || '')}</span>
+      <span class="sum">${esc(a.choice)}</span></div>${optionRows(rows)}</div>`;
+}
+
+function scoreHtml(qid, q, a, hist) {
+  const top = q.criteria.length - 1;
+  const probs = a.probabilities || {}, keys = Object.keys(probs);
+  const best = keys.length ? keys.reduce((x, y) => (probs[y] > probs[x] ? y : x)) : String(Math.round(a.score));
+  const rows = q.criteria.map((name, i) => ({name: `${i} · ${name}`, title: name, p: probs[String(i)] ?? 0, win: String(i) === best}));
+  return `<div class="q"><div class="q-head"><b>${esc(qid)}</b><span>${esc(q.instructions || '')}</span>
+      <span class="sum" title="Probability-weighted level, 0 to ${top}">${a.score.toFixed(2)} of ${top}</span>${hist ? spark(hist, top) : ''}</div>${optionRows(rows)}</div>`;
+}
+
+function answerHtml(qid, q, a, marks, hist) {
+  if (!a) return '';
+  return a.type === 'noul' ? noulHtml(qid, q, a, marks, hist) : a.type === 'choice' ? choiceHtml(qid, q, a) : scoreHtml(qid, q, a, hist);
+}
+
+// ---- tree -------------------------------------------------------------------
+function condText(c) {
+  if (c.all) return c.all.map(condText).join(' and ');
+  if (c.any) return '(' + c.any.map(condText).join(' or ') + ')';
+  if (c.not) return 'not (' + condText(c.not) + ')';
+  const parts = [];
+  for (const [op, sym] of [['gte', '≥'], ['gt', '>'], ['lte', '≤'], ['lt', '<']]) if (op in c) parts.push(`${c.q} ${sym} ${c[op]}`);
+  if ('is' in c) parts.push(`${c.q} is ${c.is}`);
+  if ('in' in c) parts.push(`${c.q} is ${c.in.join(' or ')}`);
+  if ('min_conf' in c) parts.push(`confidence ≥ ${c.min_conf}`);
+  return parts.join(' and ');
+}
+
+function thresholds(node, qid) {
+  const out = [];
+  const visit = (c) => {
+    if (!c) return;
+    (c.all || c.any || []).forEach(visit);
+    if (c.not) visit(c.not);
+    if (c.q === qid) for (const op of ['gte', 'gt', 'lte', 'lt']) if (op in c && c[op] >= 0 && c[op] <= 1) out.push(c[op]);
+  };
+  (node.branches || []).forEach((b) => visit(b.when));
+  return [...new Set(out)];
+}
+
+function nodeHtml(nid, ctx, reached) {
+  const node = ctx.tree.nodes[nid];
+  if (ctx.drawn.has(nid)) return `<div class="ref">↩ continues at “${esc(node.title || nid)}” above</div>`;
+  ctx.drawn.add(nid);
+  const step = reached ? ctx.steps[nid] : null;
+  const qs = Object.entries(node.questions || {}), branches = node.branches || [];
+  let body = '';
+  for (const [qid, q] of qs) {
+    body += step ? answerHtml(qid, q, step.answers[qid], thresholds(node, qid), ctx.history[`${nid}.${qid}`])
+                 : `<div class="q"><div class="q-head"><b>${esc(qid)}</b><span>${esc(q.type === 'noul' ? 'yes / no' : q.type)} · ${esc(q.instructions || '')}</span></div></div>`;
+  }
+  if (branches.length) {
+    body += '<ol class="branches">';
+    branches.forEach((b, i) => {
+      const taken = !!step && step.taken.includes(i);
+      const dest = b.outcome ? `<span class="dest">${esc(b.outcome)}</span>` : '';
+      const acts = (b.actions || []).map((a) => `<span class="act">⚡ ${esc(a)}</span>`).join('');
+      const next = b.goto ? `<span class="sub">${b.outcome ? 'then ' : ''}go to ${esc(ctx.tree.nodes[b.goto].title || b.goto)}</span>` : '';
+      body += `<li class="branch${taken ? ' taken' : ''}"><div class="rule"><span class="kw">${b.when ? 'IF' : 'ELSE'}</span>
+        ${b.when ? `<span>${esc(condText(b.when))}</span>` : ''}<span>→</span>${dest}${next}${acts}</div>
+        ${b.goto ? nodeHtml(b.goto, ctx, taken) : ''}</li>`;
+    });
+    body += '</ol>';
+  } else if (node.outcome) {
+    body += `<div class="rule" style="margin-top:6px"><span>→</span><span class="dest">${esc(node.outcome)}</span></div>`;
+  }
+  const follows = node.follow === 'all' ? ' · follows every matching branch' : '';
+  if (step) {
+    const cost = Object.keys(step.answers).length ? `<span class="node-ms">${step.ms.toFixed(0)} ms · ${step.tokens} tokens</span>` : '';
+    return `<section class="node on"><header><span class="node-title">${esc(node.title || nid)}</span>
+      <span class="node-id">${esc(nid)}${follows}</span>${cost}</header>${body}</section>`;
+  }
+  const open = openNodes.has(nid) || nid === ctx.tree.root ? ' open' : '';
+  return `<details class="node off" data-nid="${esc(nid)}"${open}><summary><span class="node-title">${esc(node.title || nid)}</span>
+    <span class="node-id"> · ${qs.length} question${qs.length === 1 ? '' : 's'}, ${branches.length} branch${branches.length === 1 ? '' : 'es'}${follows}</span></summary>${body}</details>`;
+}
+
+function renderTree() {
+  const tree = state.tree;
+  if (!tree) { $('tree').innerHTML = '<div class="sub">No valid tree loaded.</div>'; return; }
+  const steps = {};
+  (state.tick ? state.tick.steps : []).forEach((s) => { steps[s.node] = s; });
+  const ctx = {tree, steps, history: state.history || {}, drawn: new Set()};
+  let h = nodeHtml(tree.root, ctx, true);
+  const orphans = Object.keys(tree.nodes).filter((id) => !ctx.drawn.has(id));
+  if (orphans.length) h += `<div class="ref">Not reachable from the root: ${esc(orphans.join(', '))}</div>`;
+  $('tree').innerHTML = h;
+}
+
+// ---- page -------------------------------------------------------------------
+function pill(kind, icon, text) { return `<span class="pill ${kind}"><i>${icon}</i>${esc(text)}</span>`; }
+
+function tile(label, value, unit) {
+  return `<div class="tile"><div class="label">${label}</div><div class="value">${value}<span class="unit">${unit || ''}</span></div></div>`;
+}
+
+function clock(ts) { return new Date(ts * 1000).toLocaleTimeString(); }
+
+function render() {
+  const {model, camera, loop, tick} = state;
+  const many = (state.cameras || []).length > 1;
+  $('src').textContent = camera.source ? `${many ? camera.name + ' · ' : 'Source: '}${camera.source}` : '';
+  $('cams').hidden = !many;
+  if (many) $('cams').innerHTML = state.cameras.map((c) => {
+    const ok = c.status === 'live' || c.status === 'playing file', bad = c.status === 'not configured' || /cannot/.test(c.status);
+    return `<button class="cam${c.name === camera.name ? ' on' : ''}" data-cam="${esc(c.name)}" title="${esc(c.description || c.status)}">
+      <b><i class="${ok ? 'good' : bad ? 'bad' : 'warn'}">${ok ? '●' : bad ? '✕' : '…'}</i>${esc(c.name)}</b><span>${esc(c.headline || c.status)}</span></button>`;
+  }).join('');
+  $('source-label').textContent = many ? `Camera source for ${camera.name}` : 'Camera source';
+
+  const m = model.status === 'ready' ? pill('good', '✓', `Model: ${model.detail} ready`)
+          : model.status === 'error' ? pill('bad', '✕', 'Model failed to load') : pill('warn', '…', 'Model: loading');
+  const camOk = camera.status === 'live' || camera.status === 'playing file';
+  const c = pill(camOk ? 'good' : camera.status === 'not configured' ? 'bad' : 'warn', camOk ? '✓' : camera.status === 'not configured' ? '✕' : '…', `Camera: ${camera.status}`);
+  const l = loop.error ? pill('bad', '✕', 'Loop: error') : loop.paused ? pill('warn', '‖', 'Loop: paused') : pill('good', '✓', 'Loop: running');
+  $('pills').innerHTML = m + c + l;
+
+  $('tiles').innerHTML = tile('Time per frame', tick ? Math.round(tick.ms) : '–', 'ms')
+    + tile('Clef calls per frame', tick ? tick.calls : '–')
+    + tile('Questions per frame', tick ? tick.questions : '–')
+    + tile('Input tokens per frame', tick ? tick.tokens.toLocaleString() : '–')
+    + tile('Camera frame rate', camera.fps ? camera.fps.toFixed(1) : '–', 'fps');
+
+  let empty = '';
+  if (model.status === 'error') empty = `Clef failed to load: ${model.detail}`;
+  else if (camera.status === 'not configured') empty = 'No camera yet. Enter your camera address under this picture and press Connect.';
+  else if (model.status === 'loading') empty = 'Loading Clef onto the GPU (about 18 GB)…';
+  else if (!tick) empty = `Waiting for the first frame… (camera: ${camera.status})`;
+  $('frame-empty').textContent = empty;
+  $('frame-empty').hidden = !!tick;
+
+  $('pause').textContent = loop.paused ? 'Resume' : 'Pause';
+  for (const [id, val] of [['interval', loop.interval_s], ['width', loop.frame_width]]) {
+    const el = $(id);
+    if (document.activeElement !== el) {
+      if (![...el.options].some((o) => Number(o.value) === val)) el.add(new Option(id === 'interval' ? `${val} s` : `${val} px`, val));
+      el.value = String(val);
+    }
+  }
+
+  $('tree-err').hidden = !state.tree_error;
+  $('tree-err').textContent = state.tree_error ? `tree.json has a problem, so the last good tree is still running: ${state.tree_error}` : '';
+  if (state.tree_version !== editorTree && !editorDirty) { $('tree-text').value = state.tree_text; editorTree = state.tree_version; }
+
+  const specs = (state.tree && state.tree.actions) || {}, fired = state.actions || [];
+  $('actions-card').hidden = !Object.keys(specs).length && !fired.length;
+  $('actions-note').textContent = Object.keys(specs).length ? `In this tree: ${Object.keys(specs).join(', ')}` : '';
+  $('actions').innerHTML = fired.map((a) => {
+    const detail = a.ok && a.type === 'snapshot' ? `<a href="/api/snapshots/${encodeURI(a.detail)}" target="_blank" rel="noopener">view snapshot</a>` : esc(a.detail);
+    return `<li><time>${clock(a.ts)}</time><span>${a.ok ? '' : '<span class="bad">✕ </span>'}${many && a.camera ? `${esc(a.camera)} · ` : ''}<b>${esc(a.action)}</b> · ${esc(a.type)} · ${detail}<br><span class="sub">${esc((a.rules || []).join(', '))}</span></span></li>`;
+  }).join('') || '<li class="sub">Nothing has fired yet.</li>';
+
+  const rec = state.record || {logged: {}, recent: []};
+  const logged = Object.entries(rec.logged || {});
+  $('log-card').hidden = !logged.length && !(rec.recent || []).length;
+  const WHEN = {start: 'when it starts', start_end: 'start and end', every: 'every frame'};
+  const FORMAT = {csv: 'CSV', jsonl: 'JSON lines', sqlite: 'SQLite database'};
+  $('log-note').innerHTML = (rec.error ? `<span class="bad">✕ ${esc(rec.error)}</span><br>` : '')
+    + `${FORMAT[rec.format] || esc(rec.format)} at ${esc(rec.root || 'argus')}/${esc(rec.path || '')}`
+    + (logged.length ? `<br>Logging: ${logged.map(([label, when]) => {
+        const now = (rec.open || []).filter((o) => o.outcome === label).map((o) => o.camera);
+        return `${esc(label)} (${WHEN[when] || esc(when)})${now.length ? ` <b>· happening now${many ? ' on ' + esc(now.join(', ')) : ''}</b>` : ''}`;
+      }).join(', ')}` : '');
+  $('log').innerHTML = (rec.recent || []).slice(0, 15).map((r) => {
+    const took = r.duration_s != null && r.duration_s !== '' ? ` · lasted ${Math.round(r.duration_s)} s` : '';
+    return `<li><time>${clock(r.ts)}</time><span>${many && r.camera ? `${esc(r.camera)} · ` : ''}<b>${esc(r.outcome)}</b> · ${esc(r.event)}${took}${r.description ? `<br><span class="sub">${esc(r.description)}</span>` : ''}</span></li>`;
+  }).join('') || '<li class="sub">Nothing logged yet.</li>';
+
+  const tickId = tick ? tick.id : 0;
+  if (tickId === shownTick && state.tree_version === shownTree && camera.name === shownCam) return;
+  shownTick = tickId; shownTree = state.tree_version; shownCam = camera.name;
+
+  if (!tick) {
+    $('frame').hidden = true;
+    $('headline').textContent = '—';
+    $('describe').hidden = true;
+    $('tickinfo').innerHTML = '&nbsp;';
+  }
+  if (tick) {
+    $('frame').src = `/api/frame.jpg?cam=${encodeURIComponent(camera.name)}&t=${tick.id}`;
+    $('frame').hidden = false;
+    $('headline').textContent = state.stable || tick.headline;
+    $('describe').textContent = tick.description || '';
+    $('describe').hidden = !tick.description;
+    const settling = state.stable && state.stable !== tick.headline ? ` · this frame reads “${tick.headline}”` : '';
+    $('tickinfo').textContent = `Frame ${tick.id} at ${clock(tick.ts)} · analysed at ${tick.size[0]}×${tick.size[1]}${settling}`;
+  }
+  if (loop.error) $('tickinfo').textContent = `Loop error: ${loop.error}`;
+  $('events-note').textContent = `Logged when the state holds for ${loop.stable_ticks} frames in a row.`;
+  $('events').innerHTML = state.events.map((e) => `<li><time>${clock(e.ts)}</time><span>${e.from ? esc(e.from) + ' → ' : ''}<b>${esc(e.to)}</b></span></li>`).join('')
+    || '<li class="sub">Nothing yet.</li>';
+  renderTree();
+}
+
+async function poll(once) {
+  try {
+    const r = await fetch(`/api/state${camQuery()}`, {cache: 'no-store'});
+    if (r.status === 404 && cam) { chooseCam(''); return; }   // that camera is gone
+    state = await r.json();
+    $('offline').hidden = true;
+  } catch (err) {
+    $('offline').hidden = false;
+  }
+  if (state && $('offline').hidden) {
+    try { render(); } catch (err) { console.error(err); }   // a drawing bug is not the server being down
+  }
+  if (!once) setTimeout(poll, 500);
+}
+$('cams').onclick = (e) => { const b = e.target.closest('[data-cam]'); if (b) chooseCam(b.dataset.cam); };
+
+async function post(path, body) {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `Request failed (${r.status})`);
+  return j;
+}
+
+$('pause').onclick = () => post('/api/control', {paused: !state.loop.paused});
+$('interval').onchange = (e) => post('/api/control', {interval_s: Number(e.target.value)});
+$('width').onchange = (e) => post('/api/control', {frame_width: Number(e.target.value)});
+
+$('source-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $('source-msg'), value = $('source').value.trim();
+  if (!value) return;
+  $('source-go').disabled = true;
+  try {
+    const r = await post('/api/source', {source: value, cam: state.camera.name});
+    $('source').value = '';  // do not leave the camera password on screen
+    msg.className = 'msg'; msg.textContent = `Switched to ${r.source}. It is saved for the next start.`;
+  } catch (err) {
+    msg.className = 'msg err'; msg.textContent = err.message;
+  }
+  msg.hidden = false;
+  $('source-go').disabled = false;
+};
+
+$('ask-type').onchange = (e) => {
+  const t = e.target.value;
+  $('ask-opts-row').hidden = t === 'noul';
+  $('ask-opts').placeholder = t === 'choice' ? 'Options, comma-separated: sitting, standing, lying down'
+                                             : 'Levels from lowest to highest, comma-separated: dim, normal, bright';
+};
+
+function renderAsks() {
+  $('asks').innerHTML = asks.map((x) => `<div class="asked">${answerHtml(x.question.instructions, {criteria: x.question.criteria}, x.answer)}
+    <div class="sub">Frame ${x.tick} · ${Math.round(x.ms)} ms</div></div>`).join('');
+}
+
+$('ask-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const type = $('ask-type').value, text = $('ask-q').value.trim();
+  if (!text) return;
+  const opts = $('ask-opts').value.split(',').map((s) => s.trim()).filter(Boolean);
+  const body = {type, instructions: text, cam: state.camera.name};
+  if (type === 'choice') body.criteria = Object.fromEntries(opts.map((o) => [o, o]));
+  if (type === 'score') body.criteria = opts;
+  $('ask-go').disabled = true; $('ask-msg').hidden = true;
+  try {
+    asks.unshift(await post('/api/ask', body));
+    asks.length = Math.min(asks.length, 8);
+    renderAsks();
+  } catch (err) {
+    $('ask-msg').textContent = err.message; $('ask-msg').hidden = false;
+  }
+  $('ask-go').disabled = false;
+};
+
+$('tree').addEventListener('toggle', (e) => {
+  const nid = e.target.dataset ? e.target.dataset.nid : null;
+  if (!nid) return;
+  if (e.target.open) openNodes.add(nid); else openNodes.delete(nid);
+}, true);
+
+$('tree-text').oninput = () => { editorDirty = true; };
+$('tree-revert').onclick = () => { $('tree-text').value = state.tree_text; editorDirty = false; $('tree-msg').hidden = true; };
+$('tree-save').onclick = async () => {
+  const msg = $('tree-msg');
+  try {
+    await post('/api/tree', {text: $('tree-text').value});
+    editorDirty = false; msg.className = 'msg'; msg.textContent = 'Saved. It applies from the next frame.';
+  } catch (err) {
+    msg.className = 'msg err'; msg.textContent = err.message;
+  }
+  msg.hidden = false;
+};
+
+poll();
+</script>
+</body>
+</html>

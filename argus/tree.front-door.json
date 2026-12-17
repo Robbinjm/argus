@@ -1,0 +1,323 @@
+{
+  "state": "One frame from a fixed camera looking at a front door, porch and driveway. Judge only what is clearly visible in the attached image.",
+  "root": "scan",
+  "actions": {
+    "snap_visitor": {
+      "type": "snapshot",
+      "min_frames": 2,
+      "cooldown_s": 120,
+      "once": true
+    },
+    "snap_delivery": {
+      "type": "snapshot",
+      "min_frames": 2,
+      "cooldown_s": 60,
+      "once": true
+    },
+    "alert_visitor": {
+      "type": "notify",
+      "min_frames": 2,
+      "cooldown_s": 300,
+      "once": true
+    }
+  },
+  "record": {
+    "format": "csv",
+    "outcomes": {
+      "Visitor at the door": {
+        "when": "start_end",
+        "min_frames": 2
+      },
+      "Delivery": {
+        "when": "start",
+        "min_frames": 2
+      },
+      "Package on the porch": {
+        "when": "start_end",
+        "min_frames": 3
+      },
+      "Vehicle stopped outside": {
+        "when": "start_end",
+        "min_frames": 3
+      }
+    }
+  },
+  "nodes": {
+    "scan": {
+      "title": "What's in view",
+      "follow": "all",
+      "questions": {
+        "person": {
+          "type": "noul",
+          "instructions": "Is at least one person visible?"
+        },
+        "package": {
+          "type": "noul",
+          "instructions": "Is a package, parcel or delivery box visible?"
+        },
+        "vehicle": {
+          "type": "noul",
+          "instructions": "Is a vehicle visible (car, van, truck, bicycle or motorbike)?"
+        },
+        "animal": {
+          "type": "noul",
+          "instructions": "Is an animal visible?"
+        },
+        "light": {
+          "type": "score",
+          "instructions": "How clearly can the scene be seen?",
+          "criteria": [
+            "Too dark or blurry to judge",
+            "Dim but readable",
+            "Clear"
+          ]
+        }
+      },
+      "branches": [
+        {
+          "when": {
+            "q": "light",
+            "lt": 0.6
+          },
+          "outcome": "Too dark to judge",
+          "say": "it's too dark to judge"
+        },
+        {
+          "when": {
+            "q": "person",
+            "gte": 0.5
+          },
+          "goto": "visitor"
+        },
+        {
+          "when": {
+            "q": "package",
+            "gte": 0.5
+          },
+          "goto": "parcel"
+        },
+        {
+          "when": {
+            "q": "vehicle",
+            "gte": 0.5
+          },
+          "goto": "vehicle"
+        },
+        {
+          "when": {
+            "q": "animal",
+            "gte": 0.5
+          },
+          "goto": "animal"
+        },
+        {
+          "outcome": "All quiet",
+          "say": "all quiet at the door"
+        }
+      ]
+    },
+    "visitor": {
+      "title": "Who's there",
+      "questions": {
+        "count": {
+          "type": "score",
+          "instructions": "How many people are visible?",
+          "criteria": [
+            "One",
+            "Two",
+            "Three or more"
+          ],
+          "says": [
+            "a person",
+            "two people",
+            "a group of people"
+          ]
+        },
+        "activity": {
+          "type": "choice",
+          "instructions": "What are they mainly doing?",
+          "criteria": {
+            "approaching": "walking toward the door",
+            "at_door": "standing at the door, knocking or ringing the bell",
+            "delivering": "carrying, setting down or picking up a package",
+            "leaving": "walking away from the door",
+            "passing": "passing by without coming to the door"
+          },
+          "says": {
+            "approaching": "walking up to the door",
+            "at_door": "waiting at the door",
+            "delivering": "dropping off a package",
+            "leaving": "walking away",
+            "passing": "passing by"
+          }
+        },
+        "courier": {
+          "type": "noul",
+          "instructions": "Is anyone wearing a delivery or courier uniform?",
+          "says": {
+            "yes": "in a courier uniform"
+          }
+        }
+      },
+      "branches": [
+        {
+          "when": {
+            "q": "activity",
+            "is": "delivering"
+          },
+          "outcome": "Delivery",
+          "say": "{count}[ {courier}] {activity}",
+          "actions": [
+            "snap_delivery"
+          ]
+        },
+        {
+          "when": {
+            "q": "activity",
+            "in": [
+              "approaching",
+              "at_door"
+            ]
+          },
+          "outcome": "Visitor at the door",
+          "say": "{count}[ {courier}] {activity}",
+          "actions": [
+            "snap_visitor",
+            "alert_visitor"
+          ]
+        },
+        {
+          "outcome": "Person nearby",
+          "say": "{count} {activity}"
+        }
+      ]
+    },
+    "parcel": {
+      "title": "The package",
+      "questions": {
+        "where": {
+          "type": "choice",
+          "instructions": "Where is the package?",
+          "criteria": {
+            "porch": "on the porch, doorstep or by the door",
+            "carried": "in someone's hands",
+            "elsewhere": "somewhere else"
+          },
+          "says": {
+            "porch": "on the porch",
+            "carried": "-",
+            "elsewhere": "-"
+          }
+        },
+        "size": {
+          "type": "choice",
+          "instructions": "How big is the package?",
+          "criteria": {
+            "small": "small, like an envelope or mailer",
+            "medium": "a medium box",
+            "large": "a large box"
+          },
+          "says": {
+            "small": "a small parcel",
+            "medium": "a box",
+            "large": "a large box"
+          }
+        }
+      },
+      "branches": [
+        {
+          "when": {
+            "q": "where",
+            "is": "porch"
+          },
+          "outcome": "Package on the porch",
+          "say": "{size} {where}"
+        },
+        {
+          "when": {
+            "q": "where",
+            "is": "elsewhere"
+          },
+          "say": "{size} nearby"
+        }
+      ]
+    },
+    "vehicle": {
+      "title": "The vehicle",
+      "questions": {
+        "kind": {
+          "type": "choice",
+          "instructions": "What kind of vehicle is it?",
+          "criteria": {
+            "car": "a car",
+            "van": "a van or truck",
+            "bike": "a bicycle or motorbike"
+          },
+          "says": {
+            "car": "a car",
+            "van": "a van",
+            "bike": "a bike"
+          }
+        },
+        "stopped": {
+          "type": "noul",
+          "instructions": "Is the vehicle parked or stopped, rather than just going past?",
+          "says": {
+            "yes": "parked outside",
+            "no": "going past"
+          }
+        }
+      },
+      "branches": [
+        {
+          "when": {
+            "q": "stopped",
+            "gte": 0.5
+          },
+          "outcome": "Vehicle stopped outside",
+          "say": "{kind} {stopped}"
+        },
+        {
+          "say": "{kind} {stopped}"
+        }
+      ]
+    },
+    "animal": {
+      "title": "The animal",
+      "questions": {
+        "kind": {
+          "type": "choice",
+          "instructions": "What kind of animal is it?",
+          "criteria": {
+            "dog": "a dog",
+            "cat": "a cat",
+            "bird": "a bird",
+            "wildlife": "a wild animal such as a fox, deer or raccoon",
+            "other": "something else"
+          },
+          "says": {
+            "dog": "a dog",
+            "cat": "a cat",
+            "bird": "a bird",
+            "wildlife": "a wild animal",
+            "other": "an animal"
+          }
+        }
+      },
+      "branches": [
+        {
+          "when": {
+            "q": "kind",
+            "is": "wildlife"
+          },
+          "outcome": "Wildlife",
+          "say": "{kind} near the door"
+        },
+        {
+          "outcome": "Animal nearby",
+          "say": "{kind} nearby"
+        }
+      ]
+    }
+  }
+}

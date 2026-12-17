@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv
+
+# Argus's local state: camera settings (they can hold passwords), outputs and your own trees
+argus/config.json
+argus/logs/
+argus/snapshots/
+argus/.tree-history/
+argus/*.json
+!argus/tree.front-door.json
+*.tmp
+
+# Local-only files in this folder
+.claude/
+bench_clef.py
+try_clef.py
+tutorial.py
+results/

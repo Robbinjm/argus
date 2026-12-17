@@ -1,0 +1,2460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clef Tree Builder</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --surface-2: #f4f4f4; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,.10); --dot: #d2d2d2;
+    --accent: #257de0; --accent-soft: rgba(37,125,224,.08); --track: #cce3fd;
+    --decision: #257de0; --result: #7c5ad9; --result-soft: rgba(124,90,217,.09); --start: #555555; --action: #0b8a7d;
+    --good: #0aac23; --warning: #a86f00; --warning-line: #fbb315; --critical: #dc3c3d;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 3px 10px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --surface-2: #222222; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,.10); --dot: #2b2b2b;
+      --accent: #338ced; --accent-soft: rgba(51,140,237,.13); --track: #15305a;
+      --decision: #338ced; --result: #a184f2; --result-soft: rgba(161,132,242,.13); --start: #bdbdbd; --action: #2fbfad;
+      --warning: #fbb315; --shadow: 0 1px 2px rgba(0,0,0,.5), 0 3px 10px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--page); color: var(--ink);
+         font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 16px; margin: 0; }
+  h2 { font-size: 13px; margin: 0 0 8px; }
+  h3 { font-size: 12px; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .sub { color: var(--ink-2); font-size: 12px; }
+  .hint { color: var(--ink-2); font-size: 12px; margin: 4px 0 8px; }
+  button, select, input, textarea { font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--axis); border-radius: 6px; padding: 4px 8px; }
+  textarea { width: 100%; resize: vertical; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--ink-2); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--critical); }
+  button.ghost { border-color: transparent; background: transparent; padding: 2px 6px; color: var(--ink-2); }
+  button.ghost:hover:not(:disabled) { border-color: var(--axis); color: var(--ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; min-width: 0; }
+  .brand .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
+  .pill i { font-style: normal; font-weight: 700; }
+  .pill.good i { color: var(--good); } .pill.off i { color: var(--ink-2); }
+  .badge { display: inline-flex; gap: 6px; margin-left: 4px; font-weight: 600; }
+  .menu-wrap { position: relative; }
+  .menu { position: absolute; z-index: 30; min-width: 230px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+  .top .menu { top: calc(100% + 4px); left: 0; }
+  .menu button { display: flex; width: 100%; gap: 8px; justify-content: space-between; align-items: baseline; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 5px; }
+  .menu button:hover { background: var(--accent-soft); }
+  .menu hr { border: 0; border-top: 1px solid var(--grid); margin: 4px 0; }
+  .menu .sub { font-size: 11px; }
+
+  /* layout */
+  .main { display: grid; grid-template-columns: 200px minmax(0, 1fr) 400px; min-height: 0; }
+  .library, .inspector { overflow-y: auto; background: var(--surface); }
+  .library { border-right: 1px solid var(--border); padding: 12px; }
+  .inspector { border-left: 1px solid var(--border); padding: 12px 14px 40px; }
+  @media (max-width: 1100px) { .main { grid-template-columns: minmax(0, 1fr) 340px; } .library { display: none; } }
+  @media (max-width: 700px) { .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 45%; } .inspector { border-left: 0; border-top: 1px solid var(--border); } }
+
+  .lib-item { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 7px 9px; border: 1px solid var(--border); border-left: 3px solid var(--decision); border-radius: 7px; background: var(--surface); cursor: grab; white-space: normal; }
+  .lib-item.result { border-left-color: var(--result); }
+  .lib-item.action { border-left-color: var(--action); }
+  .lib-head { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); margin: 10px 0 5px; }
+  .lib-item b { display: block; font-size: 12.5px; }
+  .lib-item span { color: var(--ink-2); font-size: 11.5px; line-height: 1.35; }
+  .tips { margin: 0; padding-left: 16px; color: var(--ink-2); font-size: 11.5px; }
+  .tips li { margin-bottom: 5px; }
+
+  /* canvas */
+  .canvas { position: relative; overflow: hidden; background-color: var(--page); touch-action: none; cursor: grab;
+            background-image: radial-gradient(circle, var(--dot) 1.1px, transparent 1.3px); }
+  .canvas.panning { cursor: grabbing; }
+  .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #wires { position: absolute; overflow: visible; pointer-events: none; }
+  .wire .hit { stroke: transparent; stroke-width: 14; fill: none; pointer-events: stroke; cursor: pointer; }
+  .wire .line { stroke: var(--axis); stroke-width: 2; fill: none; }
+  .w-node .line { stroke: var(--decision); }
+  .w-result .line { stroke: var(--result); }
+  .w-start .line { stroke: var(--start); }
+  .w-else .line { stroke-dasharray: 6 5; }
+  .w-action .line { stroke: var(--action); stroke-dasharray: 1 5; stroke-linecap: round; stroke-width: 2.5; }
+  .wire:hover .line { stroke-width: 3; }
+  .wire.selected .line { stroke-width: 3.5; }
+  .wdel { cursor: pointer; pointer-events: all; }
+  .wdel circle { fill: var(--surface); stroke: var(--critical); stroke-width: 1.5; }
+  .wdel path { stroke: var(--critical); stroke-width: 1.8; stroke-linecap: round; }
+  .temp { stroke: var(--ink-2); stroke-width: 2; stroke-dasharray: 4 4; fill: none; }
+
+  .node { position: absolute; left: 0; top: 0; background: var(--surface); border: 1px solid var(--axis); border-radius: 10px;
+          box-shadow: var(--shadow); user-select: none; cursor: grab; }
+  .node.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .node.drop-target { outline: 2px dashed var(--accent); outline-offset: 3px; }
+  .node.decision { width: 272px; border-top: 3px solid var(--decision); }
+  .node.start { width: 220px; border-top: 3px solid var(--start); }
+  .node.result { display: flex; align-items: center; gap: 7px; width: max-content; max-width: 240px; padding: 8px 14px 8px 16px; border-radius: 999px;
+                 border-color: var(--result); background: var(--result-soft); }
+  .node.result .rlabel { font-weight: 600; overflow-wrap: anywhere; }
+  .node.result .ricon { color: var(--result); }
+  .node.result .rlog { margin-left: auto; padding: 0 5px; border: 1px solid var(--grid); border-radius: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .node.action { display: flex; gap: 8px; align-items: flex-start; width: 220px; padding: 8px 12px 8px 14px; border-top: 3px solid var(--action); }
+  .node.action .aicon { color: var(--action); font-weight: 700; width: 14px; text-align: center; line-height: 1.5; }
+  .node.action .abody { min-width: 0; flex: 1; }
+  .node.action .alabel { font-weight: 600; display: flex; gap: 6px; justify-content: space-between; }
+  .node.action .asub { font-size: 11px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .action .port.in { top: calc(50% - 6.5px); }
+  .node.has-error { border-color: var(--critical); }
+  .nhead { display: flex; align-items: center; gap: 6px; padding: 7px 10px 2px; font-weight: 600; }
+  .nhead .ntitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nicon { color: var(--decision); font-size: 11px; }
+  .start .nicon { color: var(--start); }
+  .tag { font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--decision); white-space: nowrap; }
+  .nbadge { font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .nbadge.err { color: var(--critical); } .nbadge.warn { color: var(--warning); }
+  .nsub { padding: 0 10px 6px; color: var(--ink-2); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+  .chips.empty { color: var(--ink-2); font-size: 11.5px; font-style: italic; }
+  .chip { font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 0 6px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--grid); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip::before { color: var(--ink-2); margin-right: 3px; }
+  .chip.t-noul::before { content: "◐"; } .chip.t-choice::before { content: "☰"; } .chip.t-score::before { content: "▂▅"; letter-spacing: -2px; margin-right: 5px; }
+  .rows { border-top: 1px solid var(--grid); }
+  .rrow { position: relative; display: flex; align-items: center; min-height: 26px; padding: 3px 16px 3px 10px; font-size: 12px; }
+  .rrow + .rrow { border-top: 1px solid var(--grid); }
+  .rrow .rtext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rrow.else .rtext { color: var(--ink-2); font-style: italic; }
+  .rrow .rnum { color: var(--ink-2); font-size: 10.5px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .port { position: absolute; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); border: 2px solid var(--axis); z-index: 2; }
+  .port::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
+  .port.in { left: -8px; top: 12px; }
+  .result .port.in { top: calc(50% - 6.5px); }
+  .port.out { right: -8px; top: calc(50% - 6.5px); cursor: crosshair; }
+  .port.out:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .decision .port.out.linked { background: var(--decision); border-color: var(--decision); }
+  .start .port.out.linked { background: var(--start); border-color: var(--start); }
+  .start .nsub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .marquee { position: absolute; border: 1px solid var(--accent); background: var(--accent-soft); pointer-events: none; }
+  .zoombar { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 4px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 3px; box-shadow: var(--shadow); }
+  .zoombar span { min-width: 44px; text-align: center; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  #quick { position: absolute; }
+  #quick .newout { display: flex; gap: 6px; padding: 6px; }
+  #quick .newout input { flex: 1; min-width: 0; }
+  .empty-canvas { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--ink-2); text-align: center; }
+
+  /* inspector */
+  .insp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .insp-head b { font-size: 14px; }
+  .insp-head .grow { flex: 1; }
+  .kdot { width: 10px; height: 10px; border-radius: 3px; background: var(--decision); flex: none; }
+  .kdot.result { background: var(--result); border-radius: 50%; } .kdot.start { background: var(--start); } .kdot.action { background: var(--action); }
+  .act-pick { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .inline { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+  .inline input { width: 72px; }
+  .chk { display: flex; gap: 7px; align-items: flex-start; font-size: 12px; margin-bottom: 10px; }
+  .chk input { margin-top: 2px; accent-color: var(--accent); }
+  .field { display: block; margin-bottom: 10px; }
+  .field > span, .field > summary { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 3px; cursor: default; }
+  .field > summary { cursor: pointer; }
+  .field input[type=text], .field select { width: 100%; }
+  .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 4px 9px; background: var(--surface); }
+  .seg button + button { border-left: 1px solid var(--axis); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg.sm button { padding: 2px 7px; font-size: 12px; }
+  .sec { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--grid); }
+  .sec > h3 { display: flex; justify-content: space-between; align-items: baseline; }
+  .qcard, .rcard { border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 8px; background: var(--surface); }
+  .rcard.else { background: var(--surface-2); }
+  .qrow, .rhead { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .qrow .qid { flex: 1; min-width: 60px; }
+  .rhead .sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btns { display: inline-flex; gap: 0; }
+  .add-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .opt-row, .lvl-row { display: flex; gap: 5px; align-items: center; margin-top: 5px; }
+  .says { margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+  .says-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+  .says input[type=text] { width: 100%; font-size: 12.5px; }
+  .says select { max-width: 60%; font-size: 12px; }
+  details.wording { margin-top: 6px; font-size: 12px; }
+  details.wording summary { cursor: pointer; color: var(--ink-2); }
+  .w-row { display: grid; grid-template-columns: minmax(60px, 34%) minmax(0, 1fr); gap: 5px; align-items: center; margin-top: 4px; }
+  .w-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+  .test-describe { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .test-results { margin: 0 0 10px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .path .ans { display: block; margin-top: 2px; color: var(--ink-2); font-size: 11.5px; overflow-wrap: anywhere; }
+  .path .said { color: var(--ink); }
+  .path li.skipped { color: var(--ink-2); }
+  .opt-row .key { width: 34%; min-width: 70px; } .opt-row .txt, .lvl-row .txt { flex: 1; min-width: 0; }
+  .lvl-row .idx { width: 18px; text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .grp { border-left: 2px solid var(--grid); padding-left: 8px; margin: 4px 0; }
+  .grp.root { border-left: 0; padding-left: 0; margin: 0; }
+  .grp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; color: var(--ink-2); }
+  .cond { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px; margin-bottom: 5px; border-radius: 6px; background: var(--surface-2); }
+  .cond select.ref { flex: 1 1 150px; min-width: 0; }
+  .cond .val { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: 1 1 100%; }
+  .cond input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+  .cond input.num { width: 64px; }
+  .cond .unit { font-size: 12px; color: var(--ink-2); }
+  .cond .levels-hint { flex-basis: 100%; font-size: 11.5px; color: var(--ink-2); }
+  .cond .missing { color: var(--critical); font-size: 12px; }
+  .neg { font-size: 11px; padding: 1px 6px; color: var(--ink-2); }
+  .neg.on { background: var(--critical); border-color: var(--critical); color: #fff; }
+  .chipbox { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 3px; border: 1px solid var(--axis); border-radius: 999px; font-size: 12px; cursor: pointer; }
+  .chipbox input { margin: 0; accent-color: var(--accent); }
+  .targets { display: grid; grid-template-columns: auto 1fr; gap: 5px 8px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+  .targets select { width: 100%; }
+  .newout-row { grid-column: 1 / -1; display: flex; gap: 6px; }
+  .newout-row input { flex: 1; min-width: 0; }
+  .used-by { list-style: none; padding: 0; margin: 0; }
+  .used-by li { padding: 4px 0; border-top: 1px solid var(--grid); }
+  .used-by button { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+  .how { padding-left: 18px; margin: 0; color: var(--ink-2); font-size: 12px; } .how li { margin-bottom: 4px; }
+  .keys { list-style: none; padding: 0; margin: 0; font-size: 12px; color: var(--ink-2); }
+  .keys li { display: flex; justify-content: space-between; padding: 3px 0; border-top: 1px solid var(--grid); }
+  kbd { font: 11px ui-monospace, monospace; padding: 0 5px; border: 1px solid var(--axis); border-bottom-width: 2px; border-radius: 4px; color: var(--ink); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); }
+  .tile .label { color: var(--ink-2); font-size: 11.5px; }
+  .tile .value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile .unit { font-size: 12px; font-weight: 400; color: var(--ink-2); margin-left: 3px; }
+  .tile .sub { font-size: 11px; }
+
+  /* compile drawer */
+  .drawer { height: 44vh; min-height: 260px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 330px) minmax(0, 1.25fr); border-top: 1px solid var(--border); background: var(--surface); }
+  .d-col { min-width: 0; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+  .d-col + .d-col { border-left: 1px solid var(--border); }
+  .d-col.out { display: flex; flex-direction: column; overflow: hidden; }
+  .d-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .d-head h2 { margin: 0; margin-right: auto; }
+  #json { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
+  .save-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .save-row input { flex: 1 1 140px; min-width: 0; }
+  .issues { list-style: none; margin: 0; padding: 0; }
+  .issues li { display: flex; gap: 8px; padding: 5px 4px; border-top: 1px solid var(--grid); border-radius: 4px; cursor: pointer; }
+  .issues li:first-child { border-top: 0; }
+  .issues li:hover { background: var(--accent-soft); }
+  .issues i { font-style: normal; font-weight: 700; flex: none; width: 14px; text-align: center; }
+  .issues .error i { color: var(--critical); } .issues .warn i { color: var(--warning); } .issues .info i { color: var(--ink-2); }
+  .issues .info { color: var(--ink-2); }
+  .status { display: flex; gap: 6px; align-items: baseline; margin: 6px 0; }
+  .status i { font-style: normal; font-weight: 700; }
+  .status.good i { color: var(--good); } .status.warn i { color: var(--warning); } .status.bad i { color: var(--critical); }
+  .meter { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; margin: 4px 0 2px; }
+  .meter > div { height: 100%; border-radius: 4px; background: var(--accent); }
+  .meter.over > div { background: var(--warning-line); }
+  .msg { font-size: 12px; color: var(--ink-2); margin-top: 6px; overflow-wrap: anywhere; }
+  .msg.err { color: var(--critical); }
+  .ctl { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
+  .ctl input { width: 64px; }
+  .ctl input[type=checkbox] { width: auto; margin: 0; }
+
+  /* test mode */
+  .drawer.test-drawer { grid-template-columns: minmax(0, 340px) minmax(0, 1.25fr) minmax(0, 1fr); }
+  .drawer.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  .run-hint code { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; user-select: all; }
+  #test-cam { width: 100%; margin-bottom: 4px; }
+  .src-list { border: 1px solid var(--border); border-radius: 8px; margin: 4px 0 10px; overflow: hidden; }
+  .src-opt { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; padding: 8px 10px; cursor: pointer; }
+  .src-opt + .src-opt { border-top: 1px solid var(--grid); }
+  .src-opt.on { background: var(--accent-soft); }
+  .src-opt input[type=radio] { margin: 2px 0 0; width: auto; }
+  .src-opt .src-title { font-weight: 600; }
+  .src-opt .src-body { grid-column: 2; min-width: 0; }
+  .src-opt .row { margin: 4px 0 2px; }
+  .src-opt .msg { margin-top: 2px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .row input[type=text] { flex: 1 1 160px; min-width: 0; }
+  .test-frame { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); border-radius: 8px; overflow: hidden; }
+  .test-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .test-frame .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; color: var(--ink-2); }
+  .test-headline { font-size: 19px; font-weight: 600; line-height: 1.25; margin: 0 0 8px; overflow-wrap: anywhere; }
+  .path, .acts { list-style: none; padding: 0; margin: 0 0 10px; font-size: 12px; }
+  .path li, .acts li { padding: 4px 0; border-top: 1px solid var(--grid); }
+  .acts .fire b { color: var(--action); }
+  .node.t-dim { opacity: .33; }
+  .node.t-visited { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
+  .node.result.t-hit { box-shadow: 0 0 0 3px var(--result), var(--shadow); }
+  .node.action.t-hit { box-shadow: 0 0 0 3px var(--action), var(--shadow); }
+  .t-visited .chip { max-width: 180px; }
+  .chip b { margin-left: 4px; color: var(--ink); font-weight: 700; }
+  .rrow.t-taken { background: var(--accent-soft); font-weight: 600; }
+  .rrow.t-taken .rtext::before { content: "✓ "; color: var(--accent); }
+  .wire.t-dim { opacity: .15; }
+  .wire.t-taken .line { stroke-width: 3.5; }
+  @media (max-width: 1000px) {
+    .drawer, .drawer.test-drawer { display: block; overflow-y: auto; }
+    .d-col + .d-col { border-left: 0; border-top: 1px solid var(--border); }
+    .d-col.out { display: block; } #json { max-height: 280px; }
+  }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; max-width: min(560px, 90vw); padding: 8px 14px; border-radius: 8px; background: var(--ink); color: var(--page); box-shadow: var(--shadow); font-size: 12.5px; }
+  dialog { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); width: min(640px, 92vw); box-shadow: var(--shadow); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog textarea { height: 300px; font: 12px ui-monospace, monospace; }
+  .dlg-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1>Clef Tree Builder</h1><span class="sub" id="file-label"></span></div>
+  <div class="tools">
+    <button id="btn-new" title="Start an empty tree (Undo brings the old one back)">New</button>
+    <div class="menu-wrap"><button id="btn-open">Open ▾</button><div class="menu" id="open-menu" hidden></div></div>
+    <button id="btn-undo" class="ghost" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button id="btn-redo" class="ghost" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+    <button id="btn-layout" title="Arrange the tree left to right">Tidy layout</button>
+    <span class="pill off" id="argus-pill"><i>●</i><span>Argus</span></span>
+    <button id="btn-test" title="Run the tree on a frame and watch the path it takes">▶ Test</button>
+    <button id="btn-compile" class="primary">Compile &amp; export<span class="badge" id="badge"></span></button>
+  </div>
+</header>
+
+<div class="main">
+  <aside class="library" aria-label="Node library">
+    <h2>Add to the tree</h2>
+    <div id="library"></div>
+    <h2 style="margin-top:14px">Tips</h2>
+    <ul class="tips">
+      <li>Drag from a rule's <b>●</b> onto a node to nest it, or onto empty space to add the next node there.</li>
+      <li>Double-click empty space to add a node.</li>
+      <li>Click and drag empty space to move around. Scroll the mouse wheel to zoom. <kbd>Shift</kbd> + drag to select several.</li>
+      <li>Click a wire to select it, then <kbd>Del</kbd>.</li>
+      <li>A rule can lead to a node, a result and any number of actions at once.</li>
+    </ul>
+  </aside>
+
+  <div class="canvas" id="canvas">
+    <div class="world" id="world"><svg id="wires" xmlns="http://www.w3.org/2000/svg"></svg><div id="nodes"></div></div>
+    <div class="empty-canvas" id="empty" hidden><div>Drag a node from the left, or double-click here.</div></div>
+    <div class="marquee" id="marquee" hidden></div>
+    <div class="menu" id="quick" hidden></div>
+    <div class="zoombar">
+      <button class="ghost" id="z-out" title="Zoom out (−)">−</button><span id="z-label">100%</span>
+      <button class="ghost" id="z-in" title="Zoom in (+)">+</button><button class="ghost" id="z-fit" title="Fit the tree (F)">Fit</button>
+    </div>
+  </div>
+
+  <aside class="inspector" id="inspector" aria-label="Inspector"></aside>
+</div>
+
+<section class="drawer" id="drawer" hidden aria-label="Compile and export">
+  <div class="d-col"><div class="d-head"><h2>Checks</h2><span class="sub" id="issue-sum"></span></div><ul class="issues" id="issues"></ul></div>
+  <div class="d-col"><h2>Speed per frame</h2><div id="cost"></div></div>
+  <div class="d-col out">
+    <div class="d-head"><h2>Compiled tree</h2><span class="sub" id="argus-check"></span>
+      <button id="btn-copy">Copy</button><button id="btn-download">Download</button><button class="ghost" id="btn-close" title="Close">✕</button></div>
+    <pre id="json"></pre>
+    <div class="save-row">
+      <input id="save-name" class="mono" value="tree.new.json" aria-label="File name in the Argus folder" spellcheck="false">
+      <button id="btn-save" class="primary">Save to Argus</button>
+    </div>
+    <div class="msg" id="save-msg">Saves into <span id="save-dir">the Argus folder</span>. <b>tree.json</b> is the live tree: Argus switches to it on its next frame. The previous file is kept in .tree-history.</div>
+    <div class="msg run-hint" id="run-hint"></div>
+  </div>
+</section>
+
+<section class="drawer test-drawer" id="test-drawer" hidden aria-label="Test the tree">
+  <div class="d-col">
+    <div class="d-head"><h2>Test this tree</h2><button class="ghost" id="test-close" title="Close">✕</button></div>
+    <div class="field"><span>Frames from</span></div>
+    <div class="src-list" id="test-src" role="radiogroup" aria-label="Frames from">
+      <div class="src-opt" data-src="test">
+        <input type="radio" name="test-src" value="test" aria-label="A camera, video file or webcam">
+        <span class="src-title">A camera, video file or webcam</span>
+        <div class="src-body">
+          <div class="row"><input type="text" id="test-source" placeholder="rtsp://user:pass@192.168.1.20/stream, /path/clip.mp4 or 0" spellcheck="false" autocomplete="off" aria-label="Camera address, video file path or webcam number"><button id="test-connect">Connect</button></div>
+          <div class="msg" id="test-source-msg"></div>
+        </div>
+      </div>
+      <div class="src-opt" data-src="image">
+        <input type="radio" name="test-src" value="image" aria-label="An image">
+        <span class="src-title">An image</span>
+        <div class="src-body"><div class="row"><button id="test-pick">Choose an image…</button><span class="sub" id="test-image-name">or drop one on this panel</span></div></div>
+      </div>
+      <div class="src-opt" data-src="live">
+        <input type="radio" name="test-src" value="live" aria-label="Argus's camera">
+        <span class="src-title">Argus's camera</span>
+        <div class="src-body"><select id="test-cam" aria-label="Which of Argus's cameras" hidden></select><div class="msg" id="src-live"></div></div>
+      </div>
+    </div>
+    <div class="row"><button class="primary" id="test-run">▶ Run once</button>
+      <label class="ctl"><input type="checkbox" id="test-loop"> keep running every <input type="number" id="test-every" min="0.5" max="60" step="0.5" value="2"> s</label></div>
+    <label class="ctl"><input type="checkbox" id="test-show" checked> Show the run on the canvas</label>
+    <div id="engine"></div>
+    <p class="hint">Runs the tree exactly as it is on the canvas, saved or not. Edit while it keeps running and the next frame uses the change. Actions and the event log are only simulated: nothing is saved, sent or logged.</p>
+  </div>
+  <div class="d-col">
+    <div class="test-frame"><img id="test-img" alt="The frame Clef analysed" hidden><div class="empty" id="test-empty">No frame yet</div></div>
+    <div class="msg" id="test-frame-info"></div>
+  </div>
+  <div class="d-col"><div class="msg err" id="test-msg" hidden></div><div id="test-result"><p class="hint">Run the tree to see the path a frame takes. The canvas lights up the nodes it visited, the rules it took and the results it reached.</p></div></div>
+</section>
+<input type="file" id="test-file" accept="image/*" hidden>
+
+<dialog id="paste-dlg">
+  <h2>Paste a tree</h2>
+  <p class="hint">Paste the JSON of a Argus tree (the same format as tree.json).</p>
+  <textarea id="paste-text" spellcheck="false"></textarea>
+  <div class="msg err" id="paste-msg"></div>
+  <div class="dlg-row"><button id="paste-cancel">Cancel</button><button class="primary" id="paste-ok">Import</button></div>
+</dialog>
+<input type="file" id="file-input" accept=".json,application/json" hidden>
+<div id="toast" hidden></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- constants
+const DEFAULT_STATE = "One frame from a fixed security camera. Judge only what is clearly visible in the attached image.";
+const NUM_OPS = ["gte", "gt", "lte", "lt"];
+const OP_TEXT = { gte: "≥", gt: ">", lte: "≤", lt: "<", is: "is", in: "is one of" };
+const TYPE_TEXT = { noul: "Yes/No", choice: "Choice", score: "Score" };
+const ACTION_TEXT = { snapshot: ["◉", "Save snapshot"], log: ["≡", "Log event"], webhook: ["↗", "Webhook"], notify: ["!", "Desktop alert"] };
+const ACTION_ID_RE = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+const LOG_FORMATS = { csv: "CSV, one file a day (opens in Excel)", jsonl: "JSON lines, one file a day", sqlite: "SQLite database, one file" };
+const LOG_WHEN = { start: "when it starts", start_end: "when it starts and when it ends", every: "on every frame it shows" };
+const MS_BASE = 95, MS_Q = 11.5, MS_OPT = 1.7, MAX_STEPS = 12;  // measured on this RTX 4090 at 896 px
+const ID_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const KEY_RE = /^[A-Za-z0-9_-]+$/;
+const STORE = "clef-tree-builder.v1";
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = p => p + Math.random().toString(36).slice(2, 10);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const fmtMs = ms => ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`;
+const fmtNum = v => (typeof v === "number" && isFinite(v)) ? String(Math.round(v * 100) / 100) : "?";
+
+// ---------------------------------------------------------------- state
+let doc = blankDoc();
+let file = null;              // Argus file this tree was opened from / saved to
+let savedText = null;         // compiled text at the last open or save, to show unsaved changes
+let view = { x: 60, y: 40, z: 1 };
+let sel = { nodes: new Set(), wire: null };
+let past = [], future = [], lastSnap = null;
+let issues = [], costInfo = null;
+let pendingNewOut = null;     // rule key whose "new result" input is open
+let portRel = {}, sizes = {};
+let drag = null, quick = null;
+let server = { ok: false, running: false, files: [], dir: "argus" };
+let budget = 1.0;
+let ov = null;                // test-run overlay for the canvas
+let engine = { state: "unknown" }, engineTimer = null;
+let testCam = "", testSrc = "test", srcError = "", testImage = null, testRun = null, testBusy = false, testTimer = null, actSim = {}, logSim = {};
+
+function blankDoc() { return { state: DEFAULT_STATE, start: { x: 0, y: 160 }, root: null, nodes: {}, record: { format: "csv" } }; }
+
+// ---------------------------------------------------------------- model helpers
+const decisions = () => Object.values(doc.nodes).filter(n => n.kind === "decision");
+const results = () => Object.values(doc.nodes).filter(n => n.kind === "result");
+const actionNodes = () => Object.values(doc.nodes).filter(n => n.kind === "action");
+const linked = t => !!(t.goto || t.out || t.actions?.length);
+const posOf = id => id === "start" ? doc.start : doc.nodes[id];
+const nodeName = n => n ? (n.kind === "result" ? `“${n.label}”` : n.kind === "action" ? `⚡ ${n.id}` : (n.id || "untitled")) : "?";
+
+function exits(n) {
+  return [...n.branches.map((b, i) => ({ key: b.uid, t: b, i })), { key: "else:" + n.uid, t: n.otherwise, i: -1 }];
+}
+function gotos(n) { return [...new Set(exits(n).map(e => e.t.goto).filter(g => g && doc.nodes[g]))]; }
+function exitByKey(key) {
+  if (key.startsWith("else:")) { const n = doc.nodes[key.slice(5)]; return n ? { n, t: n.otherwise, i: -1 } : null; }
+  for (const n of decisions()) { const i = n.branches.findIndex(b => b.uid === key); if (i >= 0) return { n, t: n.branches[i], i }; }
+  return null;
+}
+function reachable() {
+  const seen = new Set(), queue = doc.root && doc.nodes[doc.root] ? [doc.root] : [];
+  while (queue.length) { const id = queue.shift(); if (seen.has(id)) continue; seen.add(id); queue.push(...gotos(doc.nodes[id])); }
+  return seen;
+}
+function parentsMap() {
+  const parents = {};
+  for (const n of decisions()) for (const g of gotos(n)) (parents[g] ||= []).push(n.uid);
+  return parents;
+}
+function ancestorsOf(id, parents = parentsMap()) {
+  const out = new Set(), stack = [...(parents[id] || [])];
+  while (stack.length) { const p = stack.pop(); if (out.has(p)) continue; out.add(p); stack.push(...(parents[p] || [])); }
+  return out;
+}
+function qOf(c) {
+  const owner = doc.nodes[c.node];
+  return owner && owner.kind === "decision" ? owner.questions.find(q => q.uid === c.q) || null : null;
+}
+function usedBy(resultId) {
+  const out = [];
+  for (const n of decisions()) for (const e of exits(n)) if (e.t.out === resultId) out.push({ n, i: e.i });
+  return out;
+}
+function actionUsers(aid) {
+  const out = [];
+  for (const n of decisions()) for (const e of exits(n)) if (e.t.actions?.includes(aid)) out.push({ n, i: e.i });
+  return out;
+}
+function normalizeDoc(d) {   // older autosaves have no action lists, wording or event log
+  d.record ||= { format: "csv" };
+  for (const n of Object.values(d.nodes)) if (n.kind === "result") n.log ??= null;
+  for (const n of Object.values(d.nodes)) if (n.kind === "decision") {
+    for (const t of [...n.branches, n.otherwise]) { t.actions ||= []; t.say ??= ""; }
+    for (const q of n.questions) {
+      q.sayYes ??= ""; q.sayNo ??= "";
+      for (const o of q.options) o.say ??= "";
+      for (const l of q.levels) l.say ??= "";
+    }
+  }
+  return d;
+}
+// ---------------------------------------------------------------- descriptions ("says")
+const SLOT_RE = /\{(@?)([A-Za-z_][A-Za-z0-9_-]*)(?:\.([A-Za-z_][A-Za-z0-9_-]*))?\}/g;
+const human = t => String(t).replace(/[_-]/g, " ");
+const lowerFirst = t => t.length > 1 && t[1] === t[1].toUpperCase() && t[1] !== t[1].toLowerCase() ? t : t.charAt(0).toLowerCase() + t.slice(1);
+function checkSay(n, label, say, add) {
+  if (!say || say.trim() === "-") return;
+  if (say.length > 300) add("error", n.uid, `${label}: keep its phrase under 300 characters.`);
+  for (const [whole, at, a, b] of say.matchAll(SLOT_RE)) {
+    if (at) { if (b || !decisions().some(d => d.id === a)) add("error", n.uid, `${label} says ${whole}, but there's no node “${a}”.`); }
+    else if (b == null) { if (!n.questions.some(q => q.id === a)) add("error", n.uid, `${label} says ${whole}, but ${n.id} has no question “${a}”.`); }
+    else if (!decisions().find(d => d.id === a)?.questions.some(q => q.id === b)) add("error", n.uid, `${label} says ${whole}, but there's no question “${a}.${b}”.`);
+  }
+}
+function renameSlots(kind, oldId, newId, owner) {   // keep {slots} pointing at renamed questions and nodes
+  if (!oldId || oldId === newId) return;
+  const e = x => x.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+  for (const n of decisions()) for (const t of [...n.branches, n.otherwise]) {
+    if (!t.say) continue;
+    if (kind === "q") {
+      if (n.uid === owner.uid) t.say = t.say.replace(new RegExp(`\\{${e(oldId)}\\}`, "g"), `{${newId}}`);
+      t.say = t.say.replace(new RegExp(`\\{${e(owner.id)}\\.${e(oldId)}\\}`, "g"), `{${owner.id}.${newId}}`);
+    } else {
+      t.say = t.say.replace(new RegExp(`\\{@${e(oldId)}\\}`, "g"), `{@${newId}}`)
+                   .replace(new RegExp(`\\{${e(oldId)}\\.`, "g"), `{${newId}.`);
+    }
+  }
+}
+function sayEditor(n, key, t) {
+  const parents = parentsMap(), anc = ancestorsOf(n.uid, parents);
+  const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
+  const mine = n.questions.map(q => opt(`{${q.id}}`, q.id)).join("");
+  const earlier = decisions().filter(d => anc.has(d.uid) && d.questions.length).map(d => `<optgroup label="Earlier: ${esc(d.id)}">${d.questions.map(q => opt(`{${d.id}.${q.id}}`, `${d.id}.${q.id}`)).join("")}</optgroup>`).join("");
+  const whole = decisions().filter(d => d.uid !== n.uid).map(d => opt(`{@${d.id}}`, `@${d.id}`)).join("");
+  const fallback = key === "else" ? n.otherwise : n.branches.find(b => b.uid === key);
+  const ph = fallback?.out && doc.nodes[fallback.out] ? `blank = “${lowerFirst(doc.nodes[fallback.out].label.trim())}”` : "blank = nothing";
+  return `<div class="says"><div class="says-head"><span title="How this rule reads in the frame's description">Says</span>
+      <select data-say="${key}" aria-label="Insert an answer" title="Insert an answer into the phrase where the cursor is"><option value="">＋ insert answer</option>
+        ${mine ? `<optgroup label="This node">${mine}</optgroup>` : ""}${earlier}${whole ? `<optgroup label="Another node's whole description">${whole}</optgroup>` : ""}</select></div>
+    <input type="text" data-f="say:${key}" value="${esc(t.say || "")}" placeholder="${esc(ph)}" spellcheck="false" aria-label="Phrase for the description"></div>`;
+}
+function wordingEditor(q) {
+  let rows = "";
+  const row = (label, f, value, ph, title = "") => `<div class="w-row"><span title="${esc(title || label)}">${esc(label)}</span><input type="text" data-f="${f}" value="${esc(value || "")}" placeholder="${esc(ph)}"></div>`;
+  if (q.type === "noul") rows = row("yes", `w:${q.uid}:yes`, q.sayYes, human(q.id)) + row("no", `w:${q.uid}:no`, q.sayNo, "(nothing)");
+  else if (q.type === "choice") rows = q.options.map(o => row(o.key, `w:${q.uid}:${o.uid}`, o.say, human(o.key), o.text)).join("");
+  else rows = q.levels.map((l, k) => row(`${k} · ${l.text}`, `w:${q.uid}:${l.uid}`, l.say, lowerFirst(l.text.trim()))).join("");
+  const set = q.type === "noul" ? !!(q.sayYes || q.sayNo) : (q.type === "choice" ? q.options : q.levels).some(x => x.say);
+  return `<details class="wording" data-wording="${q.uid}"${wordingOpen.has(q.uid) ? " open" : ""}><summary>How the answer reads in descriptions${set ? " ✓" : ""}</summary>${rows}
+    <p class="hint">Used where a rule's phrase says {${esc(q.id)}}. Blank uses the grey text; type - to say nothing.</p></details>`;
+}
+const wordingOpen = new Set(), idWas = new Map();
+function actionSummary(a) {
+  return [a.minFrames > 1 ? `${a.minFrames} frames in a row` : "on the first match", a.once ? "once per occurrence" : "every match",
+          a.cooldown ? `${a.cooldown} s cooldown` : "no cooldown"].join(" · ");
+}
+function* allConds(c) { if (!c) return; yield c; if (c.kind === "group") for (const i of c.items) yield* allConds(i); }
+function findCond(n, cuid) {
+  for (const b of n.branches) {
+    const walk = (c, parent) => {
+      if (c.uid === cuid) return { c, parent, b };
+      if (c.kind === "group") for (const i of c.items) { const r = walk(i, c); if (r) return r; }
+      return null;
+    };
+    const r = walk(b.when, null);
+    if (r) return r;
+  }
+  return null;
+}
+function uniqueNodeId(base) {
+  base = (base || "node").replace(/[^A-Za-z0-9_-]/g, "_").replace(/^([^A-Za-z_])/, "n_$1");
+  const taken = new Set(decisions().map(n => n.id));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}_${i}`)) return `${base}_${i}`;
+}
+function uniqueQid(n, base) {
+  const taken = new Set(n.questions.map(q => q.id));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}_${i}`)) return `${base}_${i}`;
+}
+
+// ---------------------------------------------------------------- factories
+function makeQuestion(n, type = "noul", id = "question", instructions = "") {
+  return {
+    uid: uid("q"), id: uniqueQid(n, id), type, instructions, extra: {}, sayYes: "", sayNo: "",
+    options: [{ uid: uid("p"), key: "option_a", text: "", say: "" }, { uid: uid("p"), key: "option_b", text: "", say: "" }],
+    levels: [{ uid: uid("l"), text: "Low", say: "" }, { uid: uid("l"), text: "Medium", say: "" }, { uid: uid("l"), text: "High", say: "" }],
+  };
+}
+function makeDecision(x, y, id, title) {
+  const n = { uid: uid("n"), kind: "decision", id: uniqueNodeId(id), title: title || "", state: "", follow: "first",
+              x, y, questions: [], branches: [], otherwise: { goto: null, out: null, actions: [], say: "" } };
+  doc.nodes[n.uid] = n;
+  return n;
+}
+function makeRule(n, q) {
+  q = q || n.questions[0] || null;
+  const r = { uid: uid("c"), kind: "rule", node: q ? n.uid : null, q: q ? q.uid : null, op: "gte", value: 0.5, minConf: null, neg: false };
+  normalizeRule(r, true);
+  return r;
+}
+const makeGroup = (items = [], mode = "all") => ({ uid: uid("c"), kind: "group", mode, neg: false, items });
+const makeBranch = (n, q) => ({ uid: uid("b"), when: makeGroup([makeRule(n, q)]), goto: null, out: null, actions: [], say: "" });
+function makeAction(type, x, y) {
+  const base = { snapshot: "snapshot", log: "log", webhook: "webhook", notify: "alert" }[type];
+  const taken = new Set(actionNodes().map(a => a.id));
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
+  const a = { uid: uid("a"), kind: "action", id, type, minFrames: type === "log" ? 1 : 2, cooldown: 30, once: true, url: "", message: "", x, y };
+  doc.nodes[a.uid] = a;
+  return a;
+}
+
+function normalizeRule(r, reset = false) {
+  const q = qOf(r);
+  if (!q) return;
+  if (q.type === "choice") {
+    if (reset || !["is", "in"].includes(r.op)) { r.op = "is"; r.value = q.options[0]?.uid ?? null; }
+    else if (r.op === "is" && Array.isArray(r.value)) r.value = r.value[0] ?? q.options[0]?.uid ?? null;
+    else if (r.op === "in" && !Array.isArray(r.value)) r.value = r.value ? [r.value] : [];
+  } else {
+    if (reset || !NUM_OPS.includes(r.op)) r.op = "gte";
+    if (reset || typeof r.value !== "number" || !isFinite(r.value))
+      r.value = q.type === "noul" ? 0.5 : Math.round((q.levels.length - 1) / 2 * 10) / 10;
+  }
+}
+function makeResult(label, x, y) {
+  label = label.trim();
+  const same = results().find(r => r.label === label);
+  if (same) return { r: same, reused: true };
+  const r = { uid: uid("r"), kind: "result", label, x, y, log: null };
+  doc.nodes[r.uid] = r;
+  return { r, reused: false };
+}
+
+const TEMPLATES = {
+  gate: { label: "Yes/No gate", hint: "One yes/no question with a yes path and an otherwise path", build(x, y) {
+    const n = makeDecision(x, y, "gate", "Yes/No gate");
+    n.questions.push(makeQuestion(n, "noul", "present"));
+    n.branches.push(makeBranch(n));
+    return n;
+  } },
+  router: { label: "Choice router", hint: "One multiple-choice question with a rule for each option", build(x, y) {
+    const n = makeDecision(x, y, "router", "Choice router");
+    const q = makeQuestion(n, "choice", "kind");
+    q.options = ["option_a", "option_b", "option_c"].map(key => ({ uid: uid("p"), key, text: "", say: "" }));
+    n.questions.push(q);
+    for (const o of q.options) { const b = makeBranch(n, q); b.when.items[0].value = o.uid; n.branches.push(b); }
+    return n;
+  } },
+  score: { label: "Score threshold", hint: "Ordered levels (low → high) with a cut-off", build(x, y) {
+    const n = makeDecision(x, y, "level", "Score threshold");
+    n.questions.push(makeQuestion(n, "score", "level"));
+    const b = makeBranch(n); b.when.items[0].value = 1.5; n.branches.push(b);
+    return n;
+  } },
+  checklist: { label: "Checklist (fan-out)", hint: "Several yes/no questions; every one that matches runs its path", build(x, y) {
+    const n = makeDecision(x, y, "checklist", "Checklist");
+    n.follow = "all";
+    for (const id of ["item_1", "item_2", "item_3"]) { const q = makeQuestion(n, "noul", id); n.questions.push(q); n.branches.push(makeBranch(n, q)); }
+    return n;
+  } },
+  decision: { label: "Blank decision", hint: "An empty node: add your own questions and rules", build(x, y) {
+    const n = makeDecision(x, y, "node", "New decision");
+    n.questions.push(makeQuestion(n, "noul"));
+    return n;
+  } },
+  result: { label: "Result label", hint: "What a frame is called when its path ends here", result: true },
+  snapshot: { label: "Save snapshot", hint: "Save the full-size frame and its answers when a rule matches", action: "snapshot" },
+  log: { label: "Log event", hint: "Write a row to the event log", action: "log" },
+  webhook: { label: "Webhook", hint: "POST the event as JSON to a URL (no image)", action: "webhook" },
+  notify: { label: "Desktop alert", hint: "Pop up a notification on this computer", action: "notify" },
+};
+
+// ---------------------------------------------------------------- import (Argus JSON -> editor)
+function importTree(t) {
+  if (!t || typeof t !== "object" || !t.nodes || typeof t.nodes !== "object" || Array.isArray(t.nodes))
+    throw new Error('this is not a Argus tree: it needs a "nodes" object');
+  const d = blankDoc();
+  d.state = typeof t.state === "string" ? t.state : (t.state ? JSON.stringify(t.state) : "");
+  const idToUid = {}, byLabel = {}, notes = [];
+  for (const [id, src] of Object.entries(t.nodes)) {
+    const n = { uid: uid("n"), kind: "decision", id, title: String(src.title || ""), state: typeof src.state === "string" ? src.state : "",
+                follow: src.follow === "all" ? "all" : "first", x: 0, y: 0, questions: [], branches: [], otherwise: { goto: null, out: null, actions: [], say: "" } };
+    for (const [qid, q] of Object.entries(src.questions || {})) n.questions.push(importQuestion(qid, q || {}));
+    d.nodes[n.uid] = n; idToUid[id] = n.uid;
+  }
+  const actById = {};
+  for (const [aid, spec] of Object.entries(t.actions && typeof t.actions === "object" ? t.actions : {})) {
+    const a = { uid: uid("a"), kind: "action", id: aid, type: ACTION_TEXT[spec?.type] ? spec.type : "log",
+                minFrames: Number.isInteger(spec?.min_frames) ? spec.min_frames : 1, cooldown: typeof spec?.cooldown_s === "number" ? spec.cooldown_s : 30,
+                once: spec?.once !== false, url: String(spec?.url || ""), message: String(spec?.message || ""), x: 0, y: 0 };
+    d.nodes[a.uid] = a; actById[aid] = a.uid;
+  }
+  const resultFor = label => {
+    label = String(label);
+    if (!byLabel[label]) { const r = { uid: uid("r"), kind: "result", label, x: 0, y: 0, log: null }; d.nodes[r.uid] = r; byLabel[label] = r.uid; }
+    return byLabel[label];
+  };
+  for (const [id, src] of Object.entries(t.nodes)) {
+    const n = d.nodes[idToUid[id]];
+    let hadElse = false;
+    for (const b of src.branches || []) {
+      const targets = { goto: b.goto != null ? (idToUid[b.goto] || null) : null, out: b.outcome != null ? resultFor(b.outcome) : null,
+                        actions: (Array.isArray(b.actions) ? b.actions : []).map(a => actById[a]).filter(Boolean),
+                        say: typeof b.say === "string" ? (b.say.trim() === "" ? "-" : b.say) : "" };
+      if (b.when !== undefined) {
+        const c = parseCond(b.when, n, d, idToUid);
+        n.branches.push({ uid: uid("b"), when: c.kind === "group" ? c : makeGroup([c]), ...targets });
+      } else if (!hadElse) { n.otherwise = targets; hadElse = true; }
+      else notes.push(`${id}: a second "otherwise" branch was dropped (Argus only ever uses the first)`);
+    }
+    if (!hadElse && src.outcome != null) n.otherwise.out = resultFor(src.outcome);
+  }
+  d.root = idToUid[t.root] || null;
+  const rec = t.record && typeof t.record === "object" ? t.record : {};
+  d.record = { format: LOG_FORMATS[rec.format] ? rec.format : "csv" };
+  for (const [label, spec] of Object.entries(rec.outcomes && typeof rec.outcomes === "object" ? rec.outcomes : {})) {
+    const r = d.nodes[byLabel[label]];
+    if (!r) { notes.push(`record: “${label}” isn't a result in this tree, so its logging was dropped`); continue; }
+    r.log = { when: LOG_WHEN[spec?.when] ? spec.when : "start", minFrames: Number.isInteger(spec?.min_frames) ? spec.min_frames : 1 };
+  }
+  const ed = t._editor || {};
+  let positioned = !!ed.nodes;
+  if (ed.start) d.start = { x: ed.start[0], y: ed.start[1] };
+  for (const n of Object.values(d.nodes)) {
+    const p = n.kind === "decision" ? ed.nodes?.[n.id] : n.kind === "action" ? ed.actions?.[n.id] : ed.results?.[n.label];
+    if (p) { n.x = p[0]; n.y = p[1]; } else positioned = false;
+  }
+  return { doc: d, positioned, notes };
+}
+function importQuestion(qid, q) {
+  const { type, instructions, criteria, says, ...extra } = q;
+  const w = says && typeof says === "object" ? says : {}, str = v => typeof v === "string" ? v : "";
+  const out = { uid: uid("q"), id: qid, type: TYPE_TEXT[type] ? type : "noul", instructions: String(instructions || ""), extra,
+                sayYes: out_noul(type) ? str(w.yes) : "", sayNo: out_noul(type) ? str(w.no) : "", options: [], levels: [] };
+  if (out.type === "choice" && criteria && typeof criteria === "object" && !Array.isArray(criteria))
+    out.options = Object.entries(criteria).map(([key, text]) => ({ uid: uid("p"), key, text: String(text), say: Array.isArray(w) ? "" : str(w[key]) }));
+  else out.options = [{ uid: uid("p"), key: "option_a", text: "", say: "" }, { uid: uid("p"), key: "option_b", text: "", say: "" }];
+  if (out.type === "score" && Array.isArray(criteria)) out.levels = criteria.map((text, i) => ({ uid: uid("l"), text: String(text), say: Array.isArray(w) ? str(w[i]) : "" }));
+  else out.levels = ["Low", "Medium", "High"].map(text => ({ uid: uid("l"), text, say: "" }));
+  if (out.type === "noul" && criteria !== undefined) out.extra.criteria = criteria;  // keep whatever was there
+  return out;
+}
+function out_noul(type) { return type === "noul" || !TYPE_TEXT[type]; }
+function parseCond(c, n, d, idToUid) {
+  if (!c || typeof c !== "object") return makeGroup([]);
+  for (const mode of ["all", "any"]) if (mode in c) return makeGroup((c[mode] || []).map(x => parseCond(x, n, d, idToUid)), mode);
+  if ("not" in c) { const inner = parseCond(c.not, n, d, idToUid); inner.neg = !inner.neg; return inner; }
+  let owner = n, q = n.questions.find(x => x.id === c.q);
+  if (!q && typeof c.q === "string" && c.q.includes(".")) {
+    const dot = c.q.indexOf(".");
+    owner = d.nodes[idToUid[c.q.slice(0, dot)]];
+    q = owner?.questions.find(x => x.id === c.q.slice(dot + 1));
+  }
+  const optUid = key => q?.options.find(o => o.key === key)?.uid ?? `missing:${key}`;
+  const base = { kind: "rule", node: q ? owner.uid : null, q: q ? q.uid : null, minConf: typeof c.min_conf === "number" ? c.min_conf : null, neg: false };
+  const rules = [...NUM_OPS, "is", "in"].filter(op => op in c).map(op => ({ ...base, uid: uid("c"), op,
+    value: op === "is" ? optUid(c.is) : op === "in" ? (Array.isArray(c.in) ? c.in : []).map(optUid) : Number(c[op]) }));
+  if (!rules.length) rules.push({ ...base, uid: uid("c"), op: "gte", value: 0.5 });
+  return rules.length === 1 ? rules[0] : makeGroup(rules, "all");
+}
+
+// ---------------------------------------------------------------- compile (editor -> Argus JSON)
+function compileCond(c, n) {
+  if (!c) return null;
+  let out;
+  if (c.kind === "group") {
+    const items = c.items.map(i => compileCond(i, n)).filter(Boolean);
+    if (!items.length) return null;
+    out = items.length === 1 ? items[0] : { [c.mode]: items };
+  } else {
+    const q = qOf(c);
+    if (!q) return null;
+    const owner = doc.nodes[c.node];
+    out = { q: owner.uid === n.uid ? q.id : `${owner.id}.${q.id}` };
+    const key = u => q.options.find(o => o.uid === u)?.key;
+    if (c.op === "is") out.is = key(c.value) ?? null;
+    else if (c.op === "in") out.in = (c.value || []).map(key).filter(k => k != null);
+    else out[c.op] = Number(c.value);
+    if (c.minConf != null && c.minConf !== "") out.min_conf = Number(c.minConf);
+  }
+  return c.neg ? { not: out } : out;
+}
+function compileQuestion(q) {
+  const out = { type: q.type, instructions: q.instructions.trim() };
+  if (q.type === "choice") out.criteria = Object.fromEntries(q.options.map(o => [o.key, o.text.trim()]));
+  if (q.type === "score") out.criteria = q.levels.map(l => l.text.trim());
+  if (q.type === "noul" && (q.sayYes?.trim() || q.sayNo?.trim()))
+    out.says = Object.fromEntries([["yes", q.sayYes?.trim()], ["no", q.sayNo?.trim()]].filter(([, v]) => v));
+  if (q.type === "choice" && q.options.some(o => o.say?.trim())) out.says = Object.fromEntries(q.options.filter(o => o.say?.trim()).map(o => [o.key, o.say.trim()]));
+  if (q.type === "score" && q.levels.some(l => l.say?.trim())) out.says = q.levels.map(l => l.say?.trim() || "");
+  for (const [k, v] of Object.entries(q.extra || {})) if (!(k in out)) out[k] = v;
+  return out;
+}
+function compile() {
+  const order = [...reachable()];
+  for (const n of decisions()) if (!order.includes(n.uid)) order.push(n.uid);
+  const tree = { state: doc.state.trim(), root: doc.root && doc.nodes[doc.root] ? doc.nodes[doc.root].id : null };
+  const usedActions = actionNodes().filter(a => actionUsers(a.uid).length);
+  if (usedActions.length) tree.actions = Object.fromEntries(usedActions.map(a => [a.id, compileAction(a)]));
+  const logged = results().filter(x => x.log && usedBy(x.uid).length).sort((x, y) => x.label.trim().localeCompare(y.label.trim()));
+  if (logged.length || doc.record.format !== "csv") {
+    tree.record = { format: doc.record.format };
+    if (logged.length) tree.record.outcomes = Object.fromEntries(logged.map(x => [x.label.trim(),
+      x.log.when === "every" ? { when: "every" } : { when: x.log.when, min_frames: x.log.minFrames }]));
+  }
+  tree.nodes = {};
+  const map = { idToUid: {}, exits: {} };   // exported branch positions -> canvas rule ports (for test runs)
+  const targets = (t, into) => {
+    if (t.goto && doc.nodes[t.goto]) into.goto = doc.nodes[t.goto].id;
+    if (t.out && doc.nodes[t.out]) into.outcome = doc.nodes[t.out].label.trim();
+    const ids = (t.actions || []).filter(a => doc.nodes[a]).map(a => doc.nodes[a].id);
+    if (ids.length) into.actions = ids;
+    if (t.say?.trim()) into.say = t.say.trim();
+    return into;
+  };
+  for (const id of order) {
+    const n = doc.nodes[id], node = {};
+    if (n.title.trim()) node.title = n.title.trim();
+    if (n.state.trim()) node.state = n.state.trim();
+    if (n.follow === "all") node.follow = "all";
+    if (n.questions.length) node.questions = Object.fromEntries(n.questions.map(q => [q.id, compileQuestion(q)]));
+    const branches = [], keys = [];
+    for (const b of n.branches) {
+      const when = compileCond(b.when, n);
+      const br = targets(b, when ? { when } : {});
+      if (when && (br.goto || br.outcome || br.actions || br.say)) { branches.push(br); keys.push(b.uid); }
+    }
+    const otherwise = targets(n.otherwise, {});
+    if (otherwise.goto || otherwise.outcome || otherwise.actions || otherwise.say) { branches.push(otherwise); keys.push("else:" + n.uid); }
+    if (branches.length) node.branches = branches;
+    tree.nodes[n.id] = node;
+    map.idToUid[n.id] = n.uid; map.exits[n.id] = keys;
+  }
+  const r = v => Math.round(v);
+  tree._editor = { v: 1, start: [r(doc.start.x), r(doc.start.y)],
+    nodes: Object.fromEntries(decisions().map(n => [n.id, [r(n.x), r(n.y)]])),
+    results: Object.fromEntries(results().filter(x => usedBy(x.uid).length).map(x => [x.label.trim(), [r(x.x), r(x.y)]])),
+    actions: Object.fromEntries(usedActions.map(a => [a.id, [r(a.x), r(a.y)]])) };
+  Object.defineProperty(tree, "_map", { value: map });   // not enumerable, so never exported
+  return tree;
+}
+function compileAction(a) {
+  const out = { type: a.type, min_frames: a.minFrames, cooldown_s: a.cooldown, once: a.once };
+  if (a.type === "webhook") out.url = a.url.trim();
+  if (a.type === "notify" && a.message.trim()) out.message = a.message.trim();
+  return out;
+}
+function inline(v) {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return "[" + v.map(inline).join(", ") + "]";
+  return "{" + Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`).join(", ") + "}";
+}
+function pretty(v, ind = "") {   // one line per question/branch where it fits, like a hand-written tree.json
+  const flat = inline(v);
+  if (v === null || typeof v !== "object") return flat;
+  const leaf = Object.values(v).every(x => x === null || typeof x !== "object" || (Array.isArray(x) && x.every(y => y === null || typeof y !== "object")));
+  if (flat.length + ind.length <= 100 || (leaf && flat.length <= 220)) return flat;
+  const inner = ind + "  ";
+  if (Array.isArray(v)) return "[\n" + v.map(x => inner + pretty(x, inner)).join(",\n") + "\n" + ind + "]";
+  return "{\n" + Object.entries(v).map(([k, x]) => inner + JSON.stringify(k) + ": " + (k === "_editor" ? JSON.stringify(x) : pretty(x, inner))).join(",\n") + "\n" + ind + "}";
+}
+const compiledText = () => pretty(compile()) + "\n";
+
+// ---------------------------------------------------------------- checks + cost
+function nodeMs(n) {
+  if (!n.questions.length) return 0;
+  return MS_BASE + n.questions.reduce((s, q) => s + MS_Q + MS_OPT * Math.max(0,
+    (q.type === "choice" ? q.options.length : q.type === "score" ? q.levels.length : 2) - 2), 0);
+}
+function computeCost() {
+  const msOf = ids => ids.reduce((s, id) => s + nodeMs(doc.nodes[id]), 0);
+  const union = lists => [...new Set(lists.flat())];
+  const worst = (id, stack) => {
+    const n = doc.nodes[id];
+    if (!n || n.kind !== "decision" || stack.has(id)) return [];
+    stack.add(id);
+    const cond = [...new Set(n.branches.map(b => b.goto).filter(g => g && doc.nodes[g]))];
+    const other = n.otherwise.goto && doc.nodes[n.otherwise.goto] ? [n.otherwise.goto] : [];
+    let best;
+    if (n.follow === "all") {
+      const a = union(cond.map(t => worst(t, stack))), b = other.length ? worst(other[0], stack) : [];
+      best = msOf(a) >= msOf(b) ? a : b;
+    } else {
+      best = [...cond, ...other].map(t => worst(t, stack)).reduce((m, l) => msOf(l) > msOf(m) ? l : m, []);
+    }
+    stack.delete(id);
+    return union([[id], best]);
+  };
+  const depth = (id, stack) => {
+    if (!id || !doc.nodes[id] || stack.has(id)) return 0;
+    stack.add(id);
+    const d = 1 + Math.max(0, ...gotos(doc.nodes[id]).map(t => depth(t, stack)));
+    stack.delete(id);
+    return d;
+  };
+  const quiet = [];
+  for (let id = doc.root, seen = new Set(); id && doc.nodes[id] && !seen.has(id); id = doc.nodes[id].otherwise.goto) { seen.add(id); quiet.push(id); }
+  const w = doc.root ? worst(doc.root, new Set()) : [];
+  return { quiet, quietMs: msOf(quiet), worst: w, worstMs: msOf(w), depth: depth(doc.root, new Set()),
+           questions: decisions().reduce((s, n) => s + n.questions.length, 0) };
+}
+function validate() {
+  const out = [], add = (level, node, text) => out.push({ level, node, text });
+  const ds = decisions();
+  if (!ds.length) { add("error", null, "Add a decision node to start the tree."); return out; }
+  if (!doc.root || !doc.nodes[doc.root]) add("error", "start", "Connect “Camera frame” to the first decision node.");
+  const reach = reachable(), parents = parentsMap(), idCount = {};
+  ds.forEach(n => idCount[n.id] = (idCount[n.id] || 0) + 1);
+  for (const n of ds) {
+    const name = n.id || "(no id)", at = n.uid;
+    if (!n.id) add("error", at, "A node has no ID.");
+    else if (!ID_RE.test(n.id)) add("error", at, `${name}: IDs use letters, numbers, _ or -, and start with a letter.`);
+    else if (idCount[n.id] > 1) add("error", at, `Two nodes share the ID “${n.id}”.`);
+    const qCount = {};
+    n.questions.forEach(q => qCount[q.id] = (qCount[q.id] || 0) + 1);
+    for (const q of n.questions) {
+      const qn = `${name}.${q.id || "?"}`;
+      if (!q.id) add("error", at, `${name}: a question has no ID.`);
+      else if (!ID_RE.test(q.id)) add("error", at, `${qn}: question IDs use letters, numbers, _ or -, and start with a letter.`);
+      else if (qCount[q.id] > 1) add("error", at, `${name}: two questions share the ID “${q.id}”.`);
+      if (!q.instructions.trim()) add("error", at, `${qn}: write the question.`);
+      if (q.type === "choice") {
+        if (q.options.length < 2) add("error", at, `${qn}: a choice needs at least two options.`);
+        const kc = {}; q.options.forEach(o => kc[o.key] = (kc[o.key] || 0) + 1);
+        for (const o of q.options) {
+          if (!KEY_RE.test(o.key)) add("error", at, `${qn}: option IDs use letters, numbers, _ or - (got “${o.key}”).`);
+          else if (kc[o.key] > 1) add("error", at, `${qn}: two options share the ID “${o.key}”.`);
+          if (!o.text.trim()) add("error", at, `${qn}: describe option “${o.key}”.`);
+        }
+      }
+      if (q.type === "score") {
+        if (q.levels.length < 2) add("error", at, `${qn}: a score needs at least two levels.`);
+        if (q.levels.some(l => !l.text.trim())) add("error", at, `${qn}: describe every level.`);
+      }
+    }
+    const anc = ancestorsOf(n.uid, parents);
+    n.branches.forEach((b, i) => {
+      const label = `${name} › rule ${i + 1}`;
+      let rules = 0;
+      for (const c of allConds(b.when)) if (c.kind === "rule") { rules++; checkRule(c, n, label, anc, add); }
+      if (!rules) add("error", at, `${label}: add a condition.`);
+      const says = !!b.say?.trim() && b.say.trim() !== "-";
+      if (!linked(b) && !says) add("error", at, `${label}: connect it to a node, a result or an action, or give it a phrase to say.`);
+      else if (!b.goto && !b.out && n.follow !== "all" && (i < n.branches.length - 1 || linked(n.otherwise)))
+        add("warn", at, `${label} only ${b.actions?.length ? "runs actions" : "adds words"}, and with “Take the first” the rules below it are skipped whenever it matches. Switch this node to “Take all”, or let the rule also lead somewhere.`);
+      checkSay(n, label, b.say, add);
+    });
+    checkSay(n, `${name} › otherwise`, n.otherwise.say, add);
+    for (const g of gotos(n)) if (g === n.uid || anc.has(g))
+      add("warn", at, `${name} loops back to ${nodeName(doc.nodes[g])}; a node never runs twice on one frame.`);
+    if (doc.root && !reach.has(n.uid)) add("warn", at, `${name} isn't connected to the camera frame, so it never runs.`);
+    if (!n.questions.length && !n.branches.length && !n.otherwise.goto && !n.otherwise.out) add("warn", at, `${name} does nothing yet: add questions or rules.`);
+    else if (!n.questions.length) add("info", at, `${name} asks nothing itself; its rules use answers from earlier nodes.`);
+  }
+  const labelLog = {};
+  for (const r of results()) {
+    if (!r.label.trim()) add("error", r.uid, "A result has no label.");
+    if (!usedBy(r.uid).length) add("info", r.uid, `Result ${nodeName(r)} isn't connected, so it's left out of the export.`);
+    (labelLog[r.label.trim()] ||= []).push(r);
+    if (!r.log) continue;
+    if (r.log.when !== "every" && (!Number.isInteger(r.log.minFrames) || r.log.minFrames < 1 || r.log.minFrames > 1000))
+      add("error", r.uid, `Result ${nodeName(r)}: “frames in a row” must be a whole number from 1 to 1000.`);
+    if (r.log.when === "every") add("info", r.uid, `Result ${nodeName(r)} logs a row on every frame it shows: about 3,600 rows an hour at one frame a second.`);
+  }
+  for (const [label, rs] of Object.entries(labelLog))
+    if (rs.length > 1 && new Set(rs.map(r => JSON.stringify(r.log))).size > 1)
+      add("warn", rs[0].uid, `Two results are labelled “${label}” with different log settings. Argus logs by label, so it uses one setting for both.`);
+  const aCount = {};
+  actionNodes().forEach(a => aCount[a.id] = (aCount[a.id] || 0) + 1);
+  for (const a of actionNodes()) {
+    const nm = a.id || "(no id)";
+    if (!ACTION_ID_RE.test(a.id)) add("error", a.uid, `Action ${nm}: IDs use letters, numbers, _ or -, start with a letter, and are at most 64 long (a snapshot's ID is its folder name).`);
+    else if (aCount[a.id] > 1) add("error", a.uid, `Two actions share the ID “${a.id}”.`);
+    if (!Number.isInteger(a.minFrames) || a.minFrames < 1 || a.minFrames > 1000) add("error", a.uid, `Action ${nm}: “frames in a row” must be a whole number from 1 to 1000.`);
+    if (typeof a.cooldown !== "number" || !isFinite(a.cooldown) || a.cooldown < 0) add("error", a.uid, `Action ${nm}: the cooldown must be 0 seconds or more.`);
+    if (a.type === "webhook" && !/^https?:\/\/\S+$/.test(a.url.trim())) add("error", a.uid, `Action ${nm}: enter the webhook URL (http:// or https://).`);
+    if (!actionUsers(a.uid).length) add("info", a.uid, `Action ${nm} isn't wired to any rule, so it's left out of the export.`);
+  }
+  costInfo = computeCost();
+  if (costInfo.worst.length > MAX_STEPS) add("warn", null, `The worst case runs ${costInfo.worst.length} nodes on one frame; Argus stops after ${MAX_STEPS}.`);
+  if (costInfo.worstMs > budget * 1000) add("warn", null, `The worst case takes about ${fmtMs(costInfo.worstMs)} per frame, longer than the ${budget} s interval.`);
+  return out;
+}
+function checkRule(c, n, label, anc, add) {
+  const q = qOf(c);
+  if (!q) return add("error", n.uid, `${label}: pick a question (the one it used is gone).`);
+  const owner = doc.nodes[c.node];
+  if (owner.uid !== n.uid && !anc.has(owner.uid))
+    add("warn", n.uid, `${label}: ${owner.id}.${q.id} isn't upstream of ${n.id}; it only counts if ${owner.id} happened to run earlier on the same frame.`);
+  if (q.type === "choice") {
+    const ok = u => q.options.some(o => o.uid === u);
+    if (c.op === "is" && !ok(c.value)) add("error", n.uid, `${label}: pick an option for ${q.id}.`);
+    if (c.op === "in" && (!c.value?.length || !c.value.every(ok))) add("error", n.uid, `${label}: tick at least one option for ${q.id}.`);
+  } else if (typeof c.value !== "number" || !isFinite(c.value)) add("error", n.uid, `${label}: enter a number for ${q.id}.`);
+  else if (q.type === "noul" && (c.value < 0 || c.value > 1)) add("warn", n.uid, `${label}: a yes/no probability runs from 0% to 100%.`);
+  else if (q.type === "score" && (c.value < 0 || c.value > q.levels.length - 1)) add("warn", n.uid, `${label}: ${q.id} runs from 0 to ${q.levels.length - 1}.`);
+  if (c.minConf != null && (!isFinite(c.minConf) || c.minConf < 0 || c.minConf > 1)) add("error", n.uid, `${label}: confidence must be between 0 and 1.`);
+}
+function describe(c, n) {
+  if (!c) return "";
+  if (c.kind === "group") {
+    const parts = c.items.map(i => describe(i, n)).filter(Boolean);
+    const s = parts.length > 1 ? parts.map(p => / (and|or) /.test(p) ? `(${p})` : p).join(c.mode === "all" ? " and " : " or ") : (parts[0] || "");
+    return c.neg && s ? `not (${s})` : s;
+  }
+  const q = qOf(c);
+  if (!q) return "⚠ missing question";
+  const owner = doc.nodes[c.node], name = owner.uid === n.uid ? q.id : `${owner.id}.${q.id}`;
+  const key = u => q.options.find(o => o.uid === u)?.key ?? "?";
+  let s;
+  if (q.type === "choice") s = c.op === "in" ? `${name} in ${(c.value || []).map(key).join(", ") || "?"}` : `${name} is ${key(c.value)}`;
+  else if (q.type === "noul") s = `${name} ${OP_TEXT[c.op]} ${Math.round(c.value * 100)}%`;
+  else s = `${name} ${OP_TEXT[c.op]} ${fmtNum(c.value)}`;
+  if (c.minConf != null) s += ` (conf ≥ ${c.minConf})`;
+  return c.neg ? `not ${s}` : s;
+}
+
+// ---------------------------------------------------------------- history + persistence
+const snap = () => JSON.stringify({ doc, file });
+function checkpoint() {
+  const s = snap();
+  if (s === lastSnap) return;
+  if (lastSnap !== null) { past.push(lastSnap); if (past.length > 200) past.shift(); }
+  future = []; lastSnap = s; persist();
+}
+function restore(s) {
+  const o = JSON.parse(s);
+  doc = normalizeDoc(o.doc); file = o.file; lastSnap = s;
+  if (!$("#save-name").dataset.touched) $("#save-name").value = file || "tree.new.json";
+  sel = { nodes: new Set([...sel.nodes].filter(id => id === "start" || doc.nodes[id])), wire: null };
+  persist(); renderAll();
+}
+function undo() { checkpoint(); if (!past.length) return toast("Nothing to undo"); future.push(lastSnap); restore(past.pop()); }
+function redo() { if (!future.length) return toast("Nothing to redo"); past.push(lastSnap); restore(future.pop()); }
+let persistTimer = null;
+function persist() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    try { localStorage.setItem(STORE, JSON.stringify({ doc, file, savedText, view, budget })); } catch { /* storage full or blocked */ }
+  }, 250);
+}
+
+// ---------------------------------------------------------------- canvas rendering
+const canvas = $("#canvas"), world = $("#world"), nodesEl = $("#nodes"), wiresEl = $("#wires"), insp = $("#inspector");
+
+function applyView() {
+  world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+  canvas.style.backgroundSize = `${20 * view.z}px ${20 * view.z}px`;
+  canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
+  $("#z-label").textContent = `${Math.round(view.z * 100)}%`;
+}
+function counts() {
+  const c = {};
+  for (const i of issues) if (i.node) { const e = (c[i.node] ||= { error: 0, warn: 0 }); if (i.level !== "info") e[i.level]++; }
+  return c;
+}
+function badgeHtml(c) {
+  if (!c) return "";
+  if (c.error) return `<span class="nbadge err" title="${plural(c.error, "problem")}">✕ ${c.error}</span>`;
+  if (c.warn) return `<span class="nbadge warn" title="${plural(c.warn, "warning")}">▲ ${c.warn}</span>`;
+  return "";
+}
+function startCard(c) {
+  return `<div class="node start${sel.nodes.has("start") ? " selected" : ""}${c.start?.error ? " has-error" : ""}" data-uid="start" style="transform:translate(${doc.start.x}px,${doc.start.y}px)">
+    <div class="nhead"><span class="nicon">▶</span><span class="ntitle">Camera frame</span>${badgeHtml(c.start)}</div>
+    <div class="nsub" title="${esc(doc.state)}">${esc(doc.state || "No context set")}</div>
+    <span class="port out${doc.root && doc.nodes[doc.root] ? " linked" : ""}" data-out="start" title="Drag to the first decision"></span></div>`;
+}
+function decisionCard(n, c) {
+  const step = ov?.visited.get(n.uid);
+  const shown = n.questions.slice(0, 9);
+  const chips = shown.map(q => `<span class="chip t-${q.type}" title="${esc(`${TYPE_TEXT[q.type]}: ${q.instructions}`)}">${esc(q.id || "?")}${step ? `<b>${esc(fmtAnswer(step.answers[q.id]))}</b>` : ""}</span>`).join("")
+    + (n.questions.length > shown.length ? `<span class="chip">+${n.questions.length - shown.length}</span>` : "");
+  const saysOf = t => t.say?.trim() && t.say.trim() !== "-" ? ` · says “${t.say.trim()}”` : "";
+  const row = (key, text, t, i) => `<div class="rrow${i < 0 ? " else" : ""}${ov?.taken.has(key) ? " t-taken" : ""}">${i >= 0 ? `<span class="rnum">${i + 1}</span>` : ""}<span class="rtext" title="${esc(text + saysOf(t))}">${esc(text)}</span><span class="port out${linked(t) ? " linked" : ""}" data-out="${key}" title="Drag to a node, a result or an action"></span></div>`;
+  const rows = n.branches.map((b, i) => row(b.uid, describe(b.when, n) || "no condition yet", b, i)).join("") + row("else:" + n.uid, "otherwise", n.otherwise, -1);
+  const ms = nodeMs(n);
+  const runCls = ov ? (step ? " t-visited" : " t-dim") : "";
+  const timing = step ? ` · ran in ${Math.round(step.ms)} ms` : ms ? ` · ~${Math.round(ms)} ms` : "";
+  return `<div class="node decision${sel.nodes.has(n.uid) ? " selected" : ""}${c?.error ? " has-error" : ""}${runCls}" data-uid="${n.uid}" style="transform:translate(${n.x}px,${n.y}px)">
+    <span class="port in"></span>
+    <div class="nhead"><span class="nicon">◆</span><span class="ntitle">${esc(n.title || n.id || "Untitled")}</span>${n.follow === "all" ? '<span class="tag" title="Every matching rule runs">takes all</span>' : ""}${badgeHtml(c)}</div>
+    <div class="nsub"><span class="mono">${esc(n.id)}</span> · ${plural(n.questions.length, "question")}${timing}</div>
+    ${chips ? `<div class="chips">${chips}</div>` : `<div class="chips empty">No questions: routes on earlier answers</div>`}
+    <div class="rows">${rows}</div></div>`;
+}
+function resultCard(r, c) {
+  return `<div class="node result${sel.nodes.has(r.uid) ? " selected" : ""}${c?.error ? " has-error" : ""}${ov ? (ov.reached.has(r.uid) ? " t-hit" : " t-dim") : ""}" data-uid="${r.uid}" style="transform:translate(${r.x}px,${r.y}px)">
+    <span class="port in"></span><span class="ricon">⚑</span><span class="rlabel">${esc(r.label || "Untitled result")}</span>${r.log ? `<span class="rlog" title="Logged ${esc(LOG_WHEN[r.log.when])}">≡ log</span>` : ""}</div>`;
+}
+function actionCard(a, c) {
+  const [icon, label] = ACTION_TEXT[a.type];
+  const sim = ov?.fired.has(a.uid) ? testRun.actions.find(x => x.id === a.id) : null;
+  return `<div class="node action${sel.nodes.has(a.uid) ? " selected" : ""}${c?.error ? " has-error" : ""}${ov ? (sim ? " t-hit" : " t-dim") : ""}" data-uid="${a.uid}" style="transform:translate(${a.x}px,${a.y}px)">
+    <span class="port in"></span><span class="aicon">${icon}</span>
+    <div class="abody"><div class="alabel"><span>${esc(label)}</span>${badgeHtml(c)}</div><div class="asub"><span class="mono">${esc(a.id)}</span> · ${esc(sim ? sim.text : actionSummary(a))}</div></div></div>`;
+}
+function renderNodes() {
+  const c = counts();
+  const card = n => n.kind === "decision" ? decisionCard(n, c[n.uid]) : n.kind === "action" ? actionCard(n, c[n.uid]) : resultCard(n, c[n.uid]);
+  nodesEl.innerHTML = startCard(c) + Object.values(doc.nodes).map(card).join("");
+  $("#empty").hidden = Object.keys(doc.nodes).length > 0;
+  measure();
+}
+function measure() {
+  portRel = {}; sizes = {};
+  for (const el of $$(".node", nodesEl)) {
+    const id = el.dataset.uid, r = el.getBoundingClientRect();
+    sizes[id] = { w: r.width / view.z, h: r.height / view.z };
+    for (const p of $$(".port", el)) {
+      const pr = p.getBoundingClientRect();
+      portRel[p.dataset.out ? "out:" + p.dataset.out : "in:" + id] = { node: id, x: (pr.left + pr.width / 2 - r.left) / view.z, y: (pr.top + pr.height / 2 - r.top) / view.z };
+    }
+  }
+}
+function portXY(key) {
+  const rel = portRel[key];
+  if (!rel) return null;
+  const p = posOf(rel.node);
+  return p ? { x: p.x + rel.x, y: p.y + rel.y } : null;
+}
+function curve(a, b) {
+  const dx = Math.max(40, Math.abs(b.x - a.x) * 0.5) + (b.x < a.x ? 60 : 0);
+  return { d: `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`,
+           mid: { x: (a.x + 3 * (a.x + dx) + 3 * (b.x - dx) + b.x) / 8, y: (a.y + b.y) / 2 } };
+}
+function wireList() {
+  const out = [];
+  if (doc.root && doc.nodes[doc.root]) out.push({ id: "start|root", from: "out:start", to: "in:" + doc.root, cls: "w-start" });
+  for (const n of decisions()) for (const e of exits(n)) {
+    const kind = e.i < 0 ? " w-else" : "";
+    if (e.t.goto && doc.nodes[e.t.goto]) out.push({ id: `${e.key}|goto`, from: "out:" + e.key, to: "in:" + e.t.goto, cls: "w-node" + kind });
+    if (e.t.out && doc.nodes[e.t.out]) out.push({ id: `${e.key}|out`, from: "out:" + e.key, to: "in:" + e.t.out, cls: "w-result" + kind });
+    for (const a of e.t.actions || []) if (doc.nodes[a]) out.push({ id: `${e.key}|act:${a}`, from: "out:" + e.key, to: "in:" + a, cls: "w-action" });
+  }
+  return out;
+}
+function renderWires() {
+  const segs = [];
+  for (const w of wireList()) { const a = portXY(w.from), b = portXY(w.to); if (a && b) segs.push({ ...w, a, b }); }
+  let temp = null;
+  if (drag?.type === "connect" && drag.cur) { const a = portXY("out:" + drag.port); if (a) temp = { a, b: drag.cur }; }
+  const pts = segs.flatMap(s => [s.a, s.b]).concat(temp ? [temp.a, temp.b] : []);
+  if (!pts.length) { wiresEl.innerHTML = ""; return; }
+  const minX = Math.min(...pts.map(p => p.x)) - 300, minY = Math.min(...pts.map(p => p.y)) - 300;
+  const maxX = Math.max(...pts.map(p => p.x)) + 300, maxY = Math.max(...pts.map(p => p.y)) + 300;
+  Object.assign(wiresEl.style, { left: `${minX}px`, top: `${minY}px`, width: `${maxX - minX}px`, height: `${maxY - minY}px` });
+  wiresEl.setAttribute("viewBox", `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  let html = "";
+  for (const s of segs) {
+    const { d, mid } = curve(s.a, s.b), on = sel.wire === s.id, key = s.id.split("|")[0];
+    const run = ov ? ((key === "start" ? ov.visited.has(doc.root) : ov.taken.has(key)) ? " t-taken" : " t-dim") : "";
+    html += `<g class="wire ${s.cls}${on ? " selected" : ""}${run}" data-wire="${s.id}"><path class="hit" d="${d}"/><path class="line" d="${d}"/></g>`;
+    if (on) html += `<g class="wdel" data-delwire="${s.id}" transform="translate(${mid.x},${mid.y})"><title>Delete wire</title><circle r="9"/><path d="M-3.5,-3.5L3.5,3.5M3.5,-3.5L-3.5,3.5"/></g>`;
+  }
+  if (temp) html += `<path class="temp" d="${curve(temp.a, temp.b).d}"/>`;
+  wiresEl.innerHTML = html;
+}
+function renderSelection() {
+  for (const el of $$(".node", nodesEl)) el.classList.toggle("selected", sel.nodes.has(el.dataset.uid));
+}
+function refresh() {        // after a model change that doesn't need the inspector rebuilt
+  issues = validate();
+  ov = overlay();
+  renderNodes(); renderWires(); renderStatus();
+  if (!$("#drawer").hidden) renderDrawer();
+  persist();
+}
+function renderAll() { refresh(); renderInspector(); }
+
+// ---------------------------------------------------------------- status bar + drawer
+function renderStatus() {
+  const e = issues.filter(i => i.level === "error").length, w = issues.filter(i => i.level === "warn").length;
+  $("#badge").innerHTML = e ? `<span title="${plural(e, "problem")} to fix before saving">✕ ${e}</span>` : w ? `<span title="${plural(w, "warning")}">▲ ${w}</span>` : `<span title="Ready">✓</span>`;
+  const dirty = savedText !== null && savedText !== compiledText();
+  $("#file-label").textContent = file ? `${file}${file === "tree.json" ? " (live tree)" : ""}${dirty ? " · unsaved changes" : ""}` : (Object.keys(doc.nodes).length ? "not saved yet" : "");
+  $("#btn-undo").disabled = !past.length && snap() === lastSnap;
+  $("#btn-redo").disabled = !future.length;
+  const pill = $("#argus-pill");
+  pill.className = `pill ${server.running ? "good" : "off"}`;
+  pill.lastElementChild.textContent = !server.ok ? "Builder server offline" : server.running ? "Argus running" : "Argus stopped";
+  pill.title = !server.ok ? "Open this page through serve.py to save into Argus" : server.running ? "Saving tree.json switches the running Argus to it on the next frame" : "Saved trees are used the next time Argus starts";
+}
+function renderDrawer() {
+  renderRunHint();
+  const order = { error: 0, warn: 1, info: 2 }, sorted = [...issues].sort((a, b) => order[a.level] - order[b.level]);
+  const icon = { error: "✕", warn: "▲", info: "ℹ" };
+  $("#issues").innerHTML = sorted.length ? sorted.map((i, k) => `<li class="${i.level}" data-issue="${k}"><i>${icon[i.level]}</i><span>${esc(i.text)}</span></li>`).join("")
+    : `<li class="info"><i>✓</i><span>No problems found.</span></li>`;
+  $("#issues").dataset.list = JSON.stringify(sorted.map(i => i.node));
+  const e = issues.filter(i => i.level === "error").length, w = issues.filter(i => i.level === "warn").length;
+  $("#issue-sum").textContent = e ? `${plural(e, "problem")} to fix before saving` : w ? plural(w, "warning") : "ready to save";
+  const c = costInfo, over = c.worstMs > budget * 1000, frac = Math.min(1, c.worstMs / (budget * 1000));
+  const names = ids => ids.map(id => esc(doc.nodes[id]?.id)).join(" → ") || "—";
+  $("#cost").innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="label">Quiet frame</div><div class="value">${fmtMs(c.quietMs)}</div><div class="sub">${plural(c.quiet.length, "node")}, nothing matched</div></div>
+      <div class="tile"><div class="label">Worst case</div><div class="value">${fmtMs(c.worstMs)}</div><div class="sub">${plural(c.worst.length, "node")}</div></div>
+      <div class="tile"><div class="label">Deepest path</div><div class="value">${c.depth}<span class="unit">levels</span></div></div>
+      <div class="tile"><div class="label">Questions</div><div class="value">${c.questions}</div><div class="sub">${plural(decisions().length, "node")}</div></div>
+    </div>
+    <label class="ctl">Argus checks a frame every <input type="number" id="budget" min="0.1" max="30" step="0.1" value="${budget}"> s</label>
+    <div class="meter${over ? " over" : ""}" title="Worst case as a share of the interval"><div style="width:${(frac * 100).toFixed(1)}%"></div></div>
+    <p class="status ${over ? "warn" : "good"}"><i>${over ? "▲" : "✓"}</i><span>${over ? `The worst case is longer than ${budget} s, so busy frames will fall behind.` : `Even the worst case fits in ${budget} s.`}</span></p>
+    <p class="hint"><b>Quiet path:</b> ${names(c.quiet)}<br><b>Worst case runs:</b> ${names(c.worst)}</p>
+    <p class="hint">Estimates from your RTX 4090 at 896 px: about 95 ms per node (one Clef call each), plus ~11.5 ms per question. Wide nodes are cheap; extra levels cost a call each.</p>`;
+  $("#json").textContent = compiledText();
+  const saveBtn = $("#btn-save");
+  saveBtn.disabled = !server.ok || e > 0;
+  saveBtn.title = !server.ok ? "Open the builder through serve.py to save" : e ? "Fix the problems listed under Checks first" : "";
+  scheduleServerCheck();
+}
+let checkTimer = null, checkSeq = 0;
+function scheduleServerCheck() {
+  clearTimeout(checkTimer);
+  const out = $("#argus-check");
+  if (!server.ok) { out.textContent = "builder server offline"; return; }
+  if (issues.some(i => i.level === "error")) { out.textContent = ""; return; }
+  checkTimer = setTimeout(async () => {
+    const seq = ++checkSeq;
+    const r = await api("/api/check", { text: compiledText() });
+    if (seq !== checkSeq) return;
+    out.innerHTML = r.ok ? `<span style="color:var(--good)">✓</span> passes Argus's validator` : `<span style="color:var(--critical)">✕</span> ${esc(r.detail || "check failed")}`;
+  }, 350);
+}
+
+// ---------------------------------------------------------------- inspector
+function renderInspector() {
+  const ids = [...sel.nodes];
+  if (sel.wire) insp.innerHTML = wireInspector();
+  else if (ids.length > 1) insp.innerHTML = `<div class="insp-head"><b>${ids.length} selected</b><span class="grow"></span><button class="danger" data-a="del-sel">Delete</button></div><p class="hint">Drag any of them to move them together.</p>`;
+  else if (!ids.length) insp.innerHTML = overviewInspector();
+  else if (ids[0] === "start") insp.innerHTML = startInspector();
+  else { const n = doc.nodes[ids[0]]; insp.innerHTML = !n ? overviewInspector() : n.kind === "result" ? resultInspector(n) : n.kind === "action" ? actionInspector(n) : decisionInspector(n); }
+  const focus = $("[data-autofocus]", insp);
+  if (focus) focus.focus();
+}
+function overviewInspector() {
+  const c = costInfo || computeCost();
+  return `<div class="insp-head"><b>Tree</b></div>
+    <div class="tiles">
+      <div class="tile"><div class="label">Nodes</div><div class="value">${decisions().length}</div></div>
+      <div class="tile"><div class="label">Questions</div><div class="value">${c.questions}</div></div>
+      <div class="tile"><div class="label">Results</div><div class="value">${results().length}</div></div>
+      <div class="tile"><div class="label">Actions</div><div class="value">${actionNodes().length}</div></div>
+    </div>
+    <p class="hint">Click a node to edit it. Click <b>Camera frame</b> to set the context every question gets.</p>
+    <h3>How a frame runs</h3>
+    <ol class="how">
+      <li>It enters the node wired to <b>Camera frame</b>.</li>
+      <li>The node asks all of its questions in one Clef call.</li>
+      <li>Rules are checked top to bottom. <b>Take the first</b> follows one rule; <b>Take all</b> follows every rule that matches.</li>
+      <li>If no rule matches, the <b>otherwise</b> port is used.</li>
+      <li>Results reached on the way become the headline, joined with “·”.</li>
+    </ol>
+    <h3>Shortcuts</h3>
+    <ul class="keys">
+      <li><span>Undo / redo</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd> · <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></span></li>
+      <li><span>Delete selection</span><kbd>Del</kbd></li>
+      <li><span>Duplicate node</span><span><kbd>Ctrl</kbd> <kbd>D</kbd></span></li>
+      <li><span>Fit the tree</span><kbd>F</kbd></li>
+      <li><span>Compile &amp; export</span><span><kbd>Ctrl</kbd> <kbd>S</kbd></span></li>
+    </ul>`;
+}
+function startInspector() {
+  const opts = decisions().map(n => `<option value="${n.uid}"${doc.root === n.uid ? " selected" : ""}>${esc(n.id)}${n.title ? ` (${esc(n.title)})` : ""}</option>`).join("");
+  return `<div class="insp-head"><span class="kdot start"></span><b>Camera frame</b></div>
+    <p class="hint">Where every frame starts. The context below goes to Clef with every node's questions, unless a node sets its own.</p>
+    <label class="field"><span>Context for every question</span><textarea rows="4" data-f="tree-state">${esc(doc.state)}</textarea></label>
+    <label class="field"><span>First decision</span><select data-f="root"><option value="">— not connected —</option>${opts}</select></label>
+    <h3>Event log</h3>${logFormatField()}
+    <p class="hint">${plural(results().filter(r => r.log).length, "result")} logged. Tick “Log when this happens” on a result to add it.</p>`;
+}
+function logFormatField() {
+  return `<label class="field"><span>Log format (whole tree)</span><select data-f="record-format">${Object.entries(LOG_FORMATS).map(([k, t]) =>
+    `<option value="${k}"${doc.record.format === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+    <p class="hint">Rows go to <span class="mono">${esc(server.dir)}/logs/</span>, or <span class="mono">DIR/logs/</span> with <span class="mono">argus --path DIR</span> (${doc.record.format === "sqlite" ? "events.db, table “events”" : `events-YYYY-MM-DD.${doc.record.format}`}): time, event, result, how long it lasted, the frame's description and every answer. “Log event” actions write to the same log. Argus's dashboard shows recent rows and downloads them as CSV.</p>`;
+}
+function resultInspector(r) {
+  const users = usedBy(r.uid);
+  return `<div class="insp-head"><span class="kdot result"></span><b>Result</b><span class="grow"></span><button class="danger" data-a="del-sel">Delete</button></div>
+    <label class="field"><span>Label</span><input type="text" data-f="label" value="${esc(r.label)}" data-autofocus></label>
+    <p class="hint">When a frame's path reaches this, Argus shows the label as its headline. Several results on one frame are joined with “·”.</p>
+    <h3>Reached from</h3>
+    ${users.length ? `<ul class="used-by">${users.map(u => `<li><button data-a="select" data-v="${u.n.uid}">${esc(u.n.id)}</button> › ${u.i < 0 ? "otherwise" : `rule ${u.i + 1}: ${esc(describe(u.n.branches[u.i].when, u.n))}`}</li>`).join("")}</ul>`
+      : `<p class="hint">Nothing yet. Drag a rule's ● onto it.</p>`}
+    <h3>Event log</h3>
+    <label class="chk"><input type="checkbox" data-f="log:on"${r.log ? " checked" : ""}><span><b>Log when this happens.</b> Writes a timestamped row to the event log when this result shows up.</span></label>
+    ${r.log ? `<label class="field"><span>Write a row</span><select data-f="log:when">${Object.entries(LOG_WHEN).map(([k, t]) =>
+        `<option value="${k}"${r.log.when === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      ${r.log.when === "every" ? `<p class="hint">One row per frame while it shows, about 3,600 an hour at one frame a second.</p>`
+        : `<div class="field"><span>It counts as ${r.log.when === "start_end" ? "started (and ended)" : "started"} after</span><div class="inline"><input type="number" min="1" max="1000" step="1" data-f="log:minFrames" value="${r.log.minFrames}"> frame${r.log.minFrames === 1 ? "" : "s"} in a row</div></div>
+      <p class="hint">${r.log.when === "start_end" ? `One “started” row when it begins, and one “ended” row with how long it lasted once it has been gone as many frames in a row.` : `One “started” row per occurrence. It can log again once the result has been gone as many frames in a row.`} At one frame a second, 2 ignores one-frame flickers.</p>`}` : ""}
+    ${logFormatField()}`;
+}
+function actionInspector(a) {
+  const users = actionUsers(a.uid);
+  const seg = Object.entries(ACTION_TEXT).map(([t, [icon, label]]) => `<button data-a="act-type" data-v="${t}" class="${a.type === t ? "on" : ""}">${icon} ${label}</button>`).join("");
+  const kind = {
+    snapshot: `<p class="hint">Saves the full-size frame to <span class="mono">${esc(server.dir)}/snapshots/${esc(a.id)}/</span> (or under <span class="mono">argus --path DIR</span>), with a .json beside it: time, headline, the rule that fired and every answer.</p>`,
+    log: `<p class="hint">Writes a row to the event log each time it fires: time, the action's ID, the frame's description, the rule that fired and every answer. Wire it to a rule on any node, including the first one, to log that step even when the frame never reaches a result.</p>${logFormatField()}`,
+    webhook: `<label class="field"><span>URL</span><input type="text" class="mono" data-f="a:url" value="${esc(a.url)}" placeholder="https://…" spellcheck="false"></label>
+      <p class="hint">POSTs the event as JSON (time, headline, results, the rule that fired, every answer), no image. The URL is stored in the tree file in plain text, so a URL with a secret token in it needs the same care as a password.</p>`,
+    notify: `<label class="field"><span>Message (optional)</span><input type="text" data-f="a:message" value="${esc(a.message)}" placeholder="Defaults to the frame's headline"></label>
+      <p class="hint">Shows a desktop notification on this computer (notify-send).</p>`,
+  }[a.type];
+  return `<div class="insp-head"><span class="kdot action"></span><b>Action</b><span class="grow"></span><button data-a="dup" title="Ctrl+D">Duplicate</button><button class="danger" data-a="del-sel">Delete</button></div>
+    <div class="field"><span>Does</span><div class="seg sm">${seg}</div></div>
+    <label class="field"><span>ID${a.type === "snapshot" ? " (also its folder name)" : ""}</span><input type="text" class="mono" data-f="a:id" value="${esc(a.id)}" spellcheck="false"></label>
+    ${kind}
+    <h3>When it fires</h3>
+    <div class="field"><span>A rule wired to it has to match on</span><div class="inline"><input type="number" min="1" max="1000" step="1" data-f="a:minFrames" value="${a.minFrames}"> frame${a.minFrames === 1 ? "" : "s"} in a row</div></div>
+    <label class="chk"><input type="checkbox" data-f="a:once"${a.once ? " checked" : ""}><span><b>Once per occurrence.</b> After firing, wait until the rule stops matching before it can fire again.</span></label>
+    <div class="field"><span>Never more often than every</span><div class="inline"><input type="number" min="0" step="1" data-f="a:cooldown" value="${a.cooldown}"> seconds</div></div>
+    <p class="hint">At one frame a second, 2 frames in a row ignores one-frame flickers, and “once per occurrence” gives one snapshot per event instead of one a second.</p>
+    <h3>Fired by</h3>
+    ${users.length ? `<ul class="used-by">${users.map(u => `<li><button data-a="select" data-v="${u.n.uid}">${esc(u.n.id)}</button> › ${u.i < 0 ? "otherwise" : `rule ${u.i + 1}: ${esc(describe(u.n.branches[u.i].when, u.n))}`}</li>`).join("")}</ul>`
+      : `<p class="hint">No rule yet. Drag a rule's ● onto it, or tick it under a rule's Actions.</p>`}`;
+}
+function wireInspector() {
+  const [key, kind] = sel.wire.split("|");
+  let text = "";
+  if (key === "start") text = `Camera frame → ${esc(nodeName(doc.nodes[doc.root]))}`;
+  else { const e = exitByKey(key); if (e) text = `${esc(e.n.id)} › ${e.i < 0 ? "otherwise" : `rule ${e.i + 1}`} → ${esc(nodeName(doc.nodes[kind === "goto" ? e.t.goto : kind === "out" ? e.t.out : kind.slice(4)]))}`; }
+  return `<div class="insp-head"><b>Wire</b><span class="grow"></span><button class="danger" data-a="del-wire">Delete wire</button></div><p>${text}</p><p class="hint">Press <kbd>Del</kbd> to remove it, or drag the rule's ● somewhere else to replace it.</p>`;
+}
+function decisionInspector(n) {
+  const ms = nodeMs(n);
+  return `<div class="insp-head"><span class="kdot"></span><b>Decision</b><span class="sub">${ms ? `~${Math.round(ms)} ms per frame` : "no Clef call"}</span><span class="grow"></span>
+      <button data-a="dup" title="Ctrl+D">Duplicate</button><button class="danger" data-a="del-sel">Delete</button></div>
+    <label class="field"><span>Title</span><input type="text" data-f="title" value="${esc(n.title)}" placeholder="What this step decides"></label>
+    <label class="field"><span>ID (used in the export and by rules in later nodes)</span><input type="text" class="mono" data-f="id" value="${esc(n.id)}" spellcheck="false"></label>
+    <div class="field"><span>When several rules match</span>
+      <div class="seg"><button data-a="follow" data-v="first" class="${n.follow !== "all" ? "on" : ""}">Take the first</button><button data-a="follow" data-v="all" class="${n.follow === "all" ? "on" : ""}">Take all (fan out)</button></div>
+      <p class="hint">${n.follow === "all" ? "Every matching rule runs its path on the same frame. Each extra node it reaches is one more Clef call." : "Only the first matching rule is followed. Use this when the options exclude each other."}</p></div>
+    <details class="field"${n.state ? " open" : ""}><summary>Context for this node (optional)</summary>
+      <textarea rows="3" data-f="state" placeholder="${esc(doc.state)}">${esc(n.state)}</textarea></details>
+    <section class="sec"><h3>Questions <span class="sub">${n.questions.length}, all answered in one call</span></h3>
+      ${n.questions.map((q, i) => questionCard(n, q, i)).join("")}
+      <div class="add-row"><button data-a="q-add" data-v="noul">+ Yes/No</button><button data-a="q-add" data-v="choice">+ Choice</button><button data-a="q-add" data-v="score">+ Score</button></div>
+    </section>
+    <section class="sec"><h3>Rules <span class="sub">checked top to bottom</span></h3>
+      <p class="hint">Each rule is a ● port on the node. Wire it to the next decision, to a result, or to both.</p>
+      ${n.branches.map((b, i) => ruleCard(n, b, i)).join("")}
+      <div class="rcard else"><div class="rhead"><b>Otherwise</b><span class="sub">when no rule matches</span></div>${targetsEditor(n, "else", n.otherwise)}${sayEditor(n, "else", n.otherwise)}</div>
+      <p class="hint">“Says” builds the frame's description: the phrases of the rules a frame takes are joined with commas and “and”, each followed by what the node it leads to says. {answer} inserts an answer, [ … ] only shows when the answers inside it have words, {@node} moves that node's description into this phrase, and - says nothing.</p>
+      <div class="add-row"><button data-a="rule-add">+ Add rule</button></div>
+    </section>`;
+}
+function questionCard(n, q, i) {
+  const seg = ["noul", "choice", "score"].map(t => `<button data-a="q-type" data-q="${q.uid}" data-v="${t}" class="${q.type === t ? "on" : ""}">${TYPE_TEXT[t]}</button>`).join("");
+  let body = "";
+  if (q.type === "choice") {
+    body = q.options.map(o => `<div class="opt-row"><input type="text" class="mono key" data-f="opt:${q.uid}:${o.uid}:key" value="${esc(o.key)}" title="Option ID" spellcheck="false">
+        <input type="text" class="txt" data-f="opt:${q.uid}:${o.uid}:text" value="${esc(o.text)}" placeholder="Describe this option">
+        <button class="ghost" data-a="opt-del" data-q="${q.uid}" data-v="${o.uid}" title="Remove option">✕</button></div>`).join("")
+      + `<div class="add-row"><button data-a="opt-add" data-q="${q.uid}">+ Option</button><button data-a="rule-per-option" data-q="${q.uid}" title="Adds a rule “${esc(q.id)} is …” for every option that doesn't have one">Make a rule for each option</button></div>`;
+  } else if (q.type === "score") {
+    body = q.levels.map((l, k) => `<div class="lvl-row"><span class="idx">${k}</span><input type="text" class="txt" data-f="lvl:${q.uid}:${l.uid}" value="${esc(l.text)}" placeholder="Describe this level">
+        <span class="btns"><button class="ghost" data-a="lvl-up" data-q="${q.uid}" data-v="${l.uid}" title="Move up"${k ? "" : " disabled"}>↑</button><button class="ghost" data-a="lvl-down" data-q="${q.uid}" data-v="${l.uid}" title="Move down"${k < q.levels.length - 1 ? "" : " disabled"}>↓</button><button class="ghost" data-a="lvl-del" data-q="${q.uid}" data-v="${l.uid}" title="Remove level">✕</button></span></div>`).join("")
+      + `<div class="add-row"><button data-a="lvl-add" data-q="${q.uid}">+ Level</button></div><p class="hint">Lowest first. The answer is the probability-weighted level number, from 0 to ${q.levels.length - 1}.</p>`;
+  } else body = `<p class="hint" style="margin:0">Answers with the probability of yes, 0–100%.</p>`;
+  return `<div class="qcard">
+    <div class="qrow"><input type="text" class="mono qid" data-f="q:${q.uid}:id" value="${esc(q.id)}" title="Question ID" spellcheck="false"><div class="seg sm">${seg}</div>
+      <span class="btns"><button class="ghost" data-a="q-up" data-q="${q.uid}" title="Move up"${i ? "" : " disabled"}>↑</button><button class="ghost" data-a="q-down" data-q="${q.uid}" title="Move down"${i < n.questions.length - 1 ? "" : " disabled"}>↓</button><button class="ghost" data-a="q-del" data-q="${q.uid}" title="Delete question">✕</button></span></div>
+    <textarea rows="2" data-f="q:${q.uid}:instructions" placeholder="${q.type === "noul" ? "e.g. Is a ladder visible?" : q.type === "choice" ? "e.g. What is the person doing?" : "e.g. How crowded is the room?"}">${esc(q.instructions)}</textarea>
+    ${body}${wordingEditor(q)}</div>`;
+}
+function ruleCard(n, b, i) {
+  return `<div class="rcard"><div class="rhead"><b>Rule ${i + 1}</b><span class="sub" title="${esc(describe(b.when, n))}">${esc(describe(b.when, n))}</span>
+      <span class="btns"><button class="ghost" data-a="rule-up" data-v="${b.uid}" title="Move up"${i ? "" : " disabled"}>↑</button><button class="ghost" data-a="rule-down" data-v="${b.uid}" title="Move down"${i < n.branches.length - 1 ? "" : " disabled"}>↓</button><button class="ghost" data-a="rule-del" data-v="${b.uid}" title="Delete rule">✕</button></span></div>
+    ${groupEditor(n, b.when, true)}
+    ${targetsEditor(n, b.uid, b)}${sayEditor(n, b.uid, b)}</div>`;
+}
+function groupEditor(n, g, root) {
+  const many = g.items.length > 1;
+  const head = (!root || many) ? `<div class="grp-head">
+      <button class="neg${g.neg ? " on" : ""}" data-a="c-neg" data-c="${g.uid}" title="Flip the whole group">not</button>
+      ${many ? `<select data-f="c:${g.uid}:mode"><option value="all"${g.mode === "all" ? " selected" : ""}>all of these are true</option><option value="any"${g.mode === "any" ? " selected" : ""}>any of these is true</option></select>` : "<span>group</span>"}
+      ${root ? "" : `<button class="ghost" data-a="c-del" data-c="${g.uid}" title="Remove group">✕</button>`}</div>` : "";
+  return `<div class="grp${root ? " root" : ""}">${head}
+    ${g.items.map(c => c.kind === "group" ? groupEditor(n, c, false) : ruleEditor(n, c)).join("")}
+    <div class="add-row"><button class="ghost" data-a="c-add" data-c="${g.uid}">+ Condition</button><button class="ghost" data-a="c-add-group" data-c="${g.uid}" title="A nested group lets you mix “and” with “or”">+ Group</button></div></div>`;
+}
+function refOptions(n, c) {
+  const parents = parentsMap(), anc = ancestorsOf(n.uid, parents), order = [...reachable()];
+  const ups = [...anc].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const others = decisions().filter(d => d.uid !== n.uid && !anc.has(d.uid));
+  const cur = `${c.node}|${c.q}`;
+  const group = (label, node) => node.questions.length ? `<optgroup label="${esc(label)}">${node.questions.map(q =>
+    `<option value="${node.uid}|${q.uid}"${cur === `${node.uid}|${q.uid}` ? " selected" : ""}>${esc(node.uid === n.uid ? q.id : `${node.id}.${q.id}`)} · ${TYPE_TEXT[q.type]}</option>`).join("")}</optgroup>` : "";
+  return (qOf(c) ? "" : `<option value="" selected>— pick a question —</option>`)
+    + group("This node", n)
+    + ups.map(id => group(`Earlier: ${doc.nodes[id].id}`, doc.nodes[id])).join("")
+    + others.map(d => group(`Elsewhere: ${d.id} (only if it ran first)`, d)).join("");
+}
+function ruleEditor(n, c) {
+  const q = qOf(c), f = k => `data-f="c:${c.uid}:${k}"`;
+  let val = "";
+  if (!q) val = `<span class="missing">Pick a question</span>`;
+  else if (q.type === "choice") {
+    const ops = ["is", "in"].map(op => `<option value="${op}"${c.op === op ? " selected" : ""}>${OP_TEXT[op]}</option>`).join("");
+    const pick = c.op === "in"
+      ? q.options.map(o => `<label class="chipbox"><input type="checkbox" ${f("in")} value="${o.uid}"${(c.value || []).includes(o.uid) ? " checked" : ""}>${esc(o.key)}</label>`).join("")
+      : `<select ${f("is")}>${q.options.some(o => o.uid === c.value) ? "" : `<option value="" selected>— pick —</option>`}${q.options.map(o => `<option value="${o.uid}"${c.value === o.uid ? " selected" : ""}>${esc(o.key)}${o.text ? ` · ${esc(o.text.slice(0, 40))}` : ""}</option>`).join("")}</select>`;
+    val = `<select ${f("op")}>${ops}</select>${pick}<label class="unit" title="Also require Clef to be at least this sure of its pick (0–1)">sure ≥ <input type="number" class="num" min="0" max="1" step="0.05" ${f("conf")} value="${c.minConf ?? ""}" placeholder="any"></label>`;
+  } else {
+    const ops = NUM_OPS.map(op => `<option value="${op}"${c.op === op ? " selected" : ""}>${OP_TEXT[op]}</option>`).join("");
+    if (q.type === "noul") {
+      const pct = Math.round((Number(c.value) || 0) * 100);
+      val = `<select ${f("op")}>${ops}</select><input type="range" min="0" max="100" step="1" ${f("pct")} value="${pct}"><input type="number" class="num" min="0" max="100" step="1" ${f("pct")} value="${pct}"><span class="unit">% yes</span>`;
+    } else {
+      val = `<select ${f("op")}>${ops}</select><input type="number" class="num" min="0" max="${q.levels.length - 1}" step="0.1" ${f("num")} value="${c.value}">
+        <span class="levels-hint">${q.levels.map((l, k) => `${k} ${esc(l.text)}`).join(" · ")}</span>`;
+    }
+    if (c.minConf != null) val += `<label class="unit">sure ≥ <input type="number" class="num" min="0" max="1" step="0.05" ${f("conf")} value="${c.minConf}"></label>`;
+  }
+  return `<div class="cond"><button class="neg${c.neg ? " on" : ""}" data-a="c-neg" data-c="${c.uid}" title="Flip this condition">not</button>
+    <select class="ref" ${f("ref")}>${refOptions(n, c)}</select><button class="ghost" data-a="c-del" data-c="${c.uid}" title="Remove condition">✕</button>
+    <div class="val">${val}</div></div>`;
+}
+function targetsEditor(n, key, t) {
+  const nodes = decisions().filter(d => d.uid !== n.uid).map(d => `<option value="${d.uid}"${t.goto === d.uid ? " selected" : ""}>${esc(d.id)}${d.title ? ` · ${esc(d.title)}` : ""}</option>`).join("");
+  const outs = results().map(r => `<option value="${r.uid}"${t.out === r.uid ? " selected" : ""}>⚑ ${esc(r.label)}</option>`).join("");
+  return `<div class="targets">
+    <span>Then go to</span><select data-f="t:${key}:goto"><option value="">— nothing —</option>${nodes}<option value="+new">＋ New yes/no gate</option></select>
+    <span>Result</span><select data-f="t:${key}:out"><option value="">— none —</option>${outs}<option value="+new">＋ New result…</option></select>
+    <span>Actions</span><div class="act-pick">${actionNodes().map(a => `<label class="chipbox"><input type="checkbox" data-f="t:${key}:act" value="${a.uid}"${(t.actions || []).includes(a.uid) ? " checked" : ""}>${ACTION_TEXT[a.type][0]} ${esc(a.id)}</label>`).join("")}
+      <select data-f="t:${key}:newact" aria-label="Add a new action"><option value="">＋ New action…</option>${Object.entries(ACTION_TEXT).map(([k, [icon, label]]) => `<option value="${k}">${icon} ${label}</option>`).join("")}</select></div>
+    ${pendingNewOut === key ? `<div class="newout-row"><input type="text" data-newout="${key}" placeholder="Result label, e.g. Ladder in use" data-autofocus><button class="primary" data-a="newout" data-v="${key}">Add</button></div>` : ""}
+  </div>`;
+}
+
+// inspector edits
+function selectedNode() { const id = [...sel.nodes][0]; return id && id !== "start" ? doc.nodes[id] : null; }
+function findQ(n, quid) { return n.questions.find(q => q.uid === quid); }
+function normalizeRefs(q) {
+  for (const n of decisions()) for (const b of n.branches) for (const c of allConds(b.when))
+    if (c.kind === "rule" && c.q === q.uid) normalizeRule(c, true);
+}
+function placeRight(n, key, dy = 0) {
+  const rel = portRel["out:" + key];
+  return { x: n.x + (sizes[n.uid]?.w ?? 272) + 110, y: n.y + (rel ? rel.y - 20 : 0) + dy };
+}
+function applyField(el, phase) {
+  const f = el.dataset.f;
+  if (!f) return;
+  const isPick = el.tagName === "SELECT" || el.type === "checkbox";
+  if (isPick && phase === "input") return;          // selects and checkboxes act on "change"
+  const [kind, a, b, c] = f.split(":");
+  const n = selectedNode();
+  let rebuild = false;
+  switch (kind) {
+    case "tree-state": doc.state = el.value; break;
+    case "root": doc.root = el.value || null; rebuild = true; break;
+    case "title": n.title = el.value; break;
+    case "id": {
+      if (!idWas.has(n.uid)) idWas.set(n.uid, n.id);
+      n.id = el.value.trim();
+      if (phase === "change") { renameSlots("n", idWas.get(n.uid), n.id); idWas.delete(n.uid); }
+      break;
+    }
+    case "state": n.state = el.value; break;
+    case "label": n.label = el.value; break;
+    case "record-format": doc.record.format = el.value; rebuild = true; break;
+    case "log": {
+      if (a === "on") n.log = el.checked ? { when: "start", minFrames: 1 } : null;
+      else if (a === "when") n.log.when = el.value;
+      else if (a === "minFrames") { if (el.value === "") return; n.log.minFrames = Number(el.value); }
+      rebuild = a !== "minFrames";
+      break;
+    }
+    case "a": {
+      if (a === "id") n.id = el.value.trim();
+      else if (a === "url" || a === "message") n[a] = el.value;
+      else if (a === "once") n.once = el.checked;
+      else if (a === "minFrames" || a === "cooldown") { if (el.value === "") return; n[a] = Number(el.value); }
+      if (a === "once" || a === "minFrames") rebuild = true;
+      break;
+    }
+    case "q": {
+      const q = findQ(n, a);
+      if (b === "id" && !idWas.has(q.uid)) idWas.set(q.uid, q.id);   // remember the id from before this edit
+      q[b] = b === "id" ? el.value.trim() : el.value;
+      if (b === "id" && phase === "change") { renameSlots("q", idWas.get(q.uid), q.id, n); idWas.delete(q.uid); }
+      break;
+    }
+    case "w": {
+      const q = findQ(n, a);
+      if (b === "yes") q.sayYes = el.value; else if (b === "no") q.sayNo = el.value;
+      else { const item = q.options.find(x => x.uid === b) || q.levels.find(x => x.uid === b); if (item) item.say = el.value; }
+      break;
+    }
+    case "say": { const t = a === "else" ? n.otherwise : n.branches.find(x => x.uid === a); if (t) t.say = el.value; break; }
+    case "opt": { const o = findQ(n, a).options.find(x => x.uid === b); o[c] = c === "key" ? el.value.trim() : el.value; break; }
+    case "lvl": { findQ(n, a).levels.find(x => x.uid === b).text = el.value; break; }
+    case "c": {
+      const found = findCond(n, a);
+      if (!found) return;
+      const cond = found.c;
+      if (b === "mode") { cond.mode = el.value; rebuild = true; }
+      else if (b === "ref") { const [nu, qu] = el.value.split("|"); cond.node = nu || null; cond.q = qu || null; normalizeRule(cond, true); rebuild = true; }
+      else if (b === "op") { cond.op = el.value; normalizeRule(cond); rebuild = true; }
+      else if (b === "pct") {
+        if (el.value === "") return;
+        cond.value = clamp(Number(el.value), 0, 100) / 100;
+        for (const other of $$(`[data-f="${f}"]`, insp)) if (other !== el) other.value = Math.round(cond.value * 100);
+      }
+      else if (b === "num") { if (el.value === "") return; cond.value = Number(el.value); }
+      else if (b === "is") { cond.value = el.value || null; }
+      else if (b === "in") { cond.value = $$(`[data-f="${f}"]`, insp).filter(x => x.checked).map(x => x.value); }
+      else if (b === "conf") { cond.minConf = el.value === "" ? null : Number(el.value); }
+      break;
+    }
+    case "t": {
+      const t = a === "else" ? n.otherwise : n.branches.find(x => x.uid === a);
+      if (b === "act") { t.actions = $$(`[data-f="${f}"]`, insp).filter(x => x.checked).map(x => x.value); rebuild = true; break; }
+      if (b === "newact") {
+        if (!el.value) return;
+        const p = placeRight(n, a === "else" ? "else:" + n.uid : a, 70);
+        const act = makeAction(el.value, p.x, p.y);
+        (t.actions ||= []).push(act.uid);
+        toast(`Added ${act.id}. Click it to set when it fires.`);
+        rebuild = true; break;
+      }
+      if (el.value === "+new") {
+        if (b === "goto") {
+          const p = placeRight(n, a === "else" ? "else:" + n.uid : a);
+          const g = TEMPLATES.gate.build(p.x, p.y);
+          t.goto = g.uid;
+          toast(`Added ${g.id}. Click it to write its question.`);
+        } else pendingNewOut = a;
+      } else t[b] = el.value || null;
+      rebuild = true;
+      break;
+    }
+  }
+  if (phase === "input") refresh();
+  else { checkpoint(); if (rebuild) renderAll(); else { refresh(); if (["q", "opt", "lvl", "id", "a", "w"].includes(kind)) rebuildSoon(); } }
+}
+let pointerDown = false, pendingRebuild = false;
+document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+document.addEventListener("pointerup", () => { pointerDown = false; if (pendingRebuild) setTimeout(flushRebuild, 0); }, true);
+function rebuildSoon() { pendingRebuild = true; if (!pointerDown) setTimeout(flushRebuild, 0); }
+function flushRebuild() {
+  if (!pendingRebuild) return;
+  pendingRebuild = false;
+  const act = document.activeElement, f = act && insp.contains(act) ? act.dataset.f : null;
+  const range = f && typeof act.selectionStart === "number" ? [act.selectionStart, act.selectionEnd] : null, scroll = insp.scrollTop;
+  renderInspector();
+  insp.scrollTop = scroll;
+  const el = f && $(`[data-f="${CSS.escape(f)}"]`, insp);
+  if (el) { el.focus({ preventScroll: true }); if (range) try { el.setSelectionRange(...range); } catch { /* not a text field */ } }
+}
+function move(list, item, dir) {
+  const i = list.indexOf(item), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+}
+function doAction(a, ds) {
+  const n = selectedNode();
+  const q = ds.q && n ? findQ(n, ds.q) : null;
+  switch (a) {
+    case "select": select(ds.v, true); return;
+    case "del-sel": deleteSelection(); return;
+    case "del-wire": deleteWire(sel.wire); return;
+    case "dup": duplicateSelection(); return;
+    case "follow": n.follow = ds.v; break;
+    case "act-type": n.type = ds.v; break;
+    case "q-add": {
+      const nq = makeQuestion(n, ds.v, ds.v === "noul" ? "question" : ds.v === "choice" ? "kind" : "level");
+      n.questions.push(nq);
+      break;
+    }
+    case "q-del": n.questions = n.questions.filter(x => x !== q); break;
+    case "q-up": move(n.questions, q, -1); break;
+    case "q-down": move(n.questions, q, 1); break;
+    case "q-type": q.type = ds.v; normalizeRefs(q); break;
+    case "opt-add": {
+      const taken = new Set(q.options.map(o => o.key));
+      let k = q.options.length; while (taken.has(`option_${String.fromCharCode(97 + (k % 26))}${k >= 26 ? k : ""}`)) k++;
+      q.options.push({ uid: uid("p"), key: `option_${String.fromCharCode(97 + (k % 26))}${k >= 26 ? k : ""}`, text: "" });
+      break;
+    }
+    case "opt-del": q.options = q.options.filter(o => o.uid !== ds.v); break;
+    case "lvl-add": q.levels.push({ uid: uid("l"), text: "" }); break;
+    case "lvl-del": q.levels = q.levels.filter(l => l.uid !== ds.v); break;
+    case "lvl-up": move(q.levels, q.levels.find(l => l.uid === ds.v), -1); break;
+    case "lvl-down": move(q.levels, q.levels.find(l => l.uid === ds.v), 1); break;
+    case "rule-per-option": {
+      let added = 0;
+      for (const o of q.options) {
+        const has = n.branches.some(b => [...allConds(b.when)].some(c => c.kind === "rule" && c.q === q.uid && (c.value === o.uid || (Array.isArray(c.value) && c.value.includes(o.uid)))));
+        if (has) continue;
+        const b = makeBranch(n, q);
+        b.when.items[0].value = o.uid;
+        n.branches.push(b); added++;
+      }
+      toast(added ? `Added ${plural(added, "rule")}. Wire each one to where it should go.` : "Every option already has a rule.");
+      break;
+    }
+    case "rule-add": n.branches.push(makeBranch(n)); break;
+    case "rule-del": n.branches = n.branches.filter(b => b.uid !== ds.v); break;
+    case "rule-up": move(n.branches, n.branches.find(b => b.uid === ds.v), -1); break;
+    case "rule-down": move(n.branches, n.branches.find(b => b.uid === ds.v), 1); break;
+    case "c-add": case "c-add-group": {
+      const g = findCond(n, ds.c)?.c;
+      if (!g) return;
+      g.items.push(a === "c-add" ? makeRule(n) : makeGroup([makeRule(n), makeRule(n)], "any"));
+      break;
+    }
+    case "c-del": {
+      const found = findCond(n, ds.c);
+      if (found?.parent) found.parent.items = found.parent.items.filter(x => x !== found.c);
+      break;
+    }
+    case "c-neg": { const found = findCond(n, ds.c); if (found) found.c.neg = !found.c.neg; break; }
+    case "newout": commitNewOut(ds.v); return;
+    default: return;
+  }
+  checkpoint(); renderAll();
+}
+function commitNewOut(key) {
+  const n = selectedNode(), input = $(`[data-newout="${key}"]`, insp);
+  const label = input?.value.trim();
+  if (!n || !label) { input?.focus(); return; }
+  const p = placeRight(n, key === "else" ? "else:" + n.uid : key);
+  const { r, reused } = makeResult(label, p.x, p.y);
+  (key === "else" ? n.otherwise : n.branches.find(b => b.uid === key)).out = r.uid;
+  pendingNewOut = null;
+  if (reused) toast(`Linked to the existing result “${r.label}”.`);
+  checkpoint(); renderAll();
+}
+insp.addEventListener("toggle", e => { const d = e.target.closest?.("[data-wording]"); if (d) d.open ? wordingOpen.add(d.dataset.wording) : wordingOpen.delete(d.dataset.wording); }, true);
+insp.addEventListener("change", e => {   // "＋ answer" inserts a {slot} where the cursor was in the phrase
+  const pick = e.target.closest?.("[data-say]");
+  if (!pick || !pick.value) return;
+  e.stopImmediatePropagation();
+  const input = $(`[data-f="say:${pick.dataset.say}"]`, insp), v = input.value, slot = pick.value;
+  const at = input.selectionStart ?? v.length, end = input.selectionEnd ?? at;
+  const pad = at > 0 && !/\s$/.test(v.slice(0, at)) ? " " : "";
+  input.value = v.slice(0, at) + pad + slot + v.slice(end);
+  pick.value = "";
+  applyField(input, "change");
+  input.focus(); const caret = at + pad.length + slot.length; input.setSelectionRange(caret, caret);
+}, true);
+insp.addEventListener("input", e => applyField(e.target, "input"));
+insp.addEventListener("change", e => applyField(e.target, "change"));
+insp.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) doAction(b.dataset.a, b.dataset); });
+insp.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.dataset.newout) { e.preventDefault(); commitNewOut(e.target.dataset.newout); }
+  if (e.key === "Escape" && e.target.dataset.newout) { pendingNewOut = null; renderInspector(); }
+});
+
+// ---------------------------------------------------------------- selection, delete, duplicate, connect
+function select(id, center = false) {
+  sel = { nodes: new Set(id ? [id] : []), wire: null };
+  pendingNewOut = null;
+  renderSelection(); renderWires(); renderInspector();
+  if (center && id) centerOn(id);
+}
+function deleteSelection() {
+  if (sel.wire) return deleteWire(sel.wire);
+  const ids = [...sel.nodes].filter(id => id !== "start" && doc.nodes[id]);
+  if (!ids.length) { if (sel.nodes.has("start")) toast("Camera frame is where every frame starts, so it can't be deleted."); return; }
+  for (const id of ids) {
+    delete doc.nodes[id];
+    if (doc.root === id) doc.root = null;
+    for (const n of decisions()) for (const e of exits(n)) {
+      if (e.t.goto === id) e.t.goto = null;
+      if (e.t.out === id) e.t.out = null;
+      if (e.t.actions?.includes(id)) e.t.actions = e.t.actions.filter(x => x !== id);
+    }
+  }
+  sel = { nodes: new Set(), wire: null };
+  checkpoint(); renderAll();
+  toast(`Deleted ${plural(ids.length, "item")}. Ctrl+Z brings ${ids.length === 1 ? "it" : "them"} back.`);
+}
+function deleteWire(id) {
+  if (!id) return;
+  const [key, kind] = id.split("|");
+  if (key === "start") doc.root = null;
+  else {
+    const e = exitByKey(key);
+    if (e && kind.startsWith("act:")) e.t.actions = (e.t.actions || []).filter(x => x !== kind.slice(4));
+    else if (e) e.t[kind === "goto" ? "goto" : "out"] = null;
+  }
+  sel.wire = null;
+  checkpoint(); renderAll();
+}
+function duplicateSelection() {
+  const src = selectedNode();
+  if (!src) return;
+  if (src.kind === "result") return toast("Results are labels; wire more rules to the same one instead of copying it.");
+  if (src.kind === "action") {
+    const a = makeAction(src.type, src.x + 40, src.y + 40);
+    Object.assign(a, { minFrames: src.minFrames, cooldown: src.cooldown, once: src.once, url: src.url, message: src.message });
+    sel = { nodes: new Set([a.uid]), wire: null };
+    checkpoint(); renderAll();
+    return toast(`Copied to ${a.id}. Wires aren't copied.`);
+  }
+  const c = structuredClone(src);
+  c.uid = uid("n"); c.id = uniqueNodeId(`${src.id}_copy`); c.title = src.title ? `${src.title} (copy)` : ""; c.x += 40; c.y += 40;
+  const qmap = {}, omap = {};
+  for (const q of c.questions) {
+    const nq = uid("q"); qmap[q.uid] = nq; q.uid = nq;
+    for (const o of q.options) { const no = uid("p"); omap[o.uid] = no; o.uid = no; }
+    for (const l of q.levels) l.uid = uid("l");
+  }
+  const fix = cond => {
+    cond.uid = uid("c");
+    if (cond.kind === "group") return cond.items.forEach(fix);
+    if (cond.node !== src.uid) return;
+    cond.node = c.uid; cond.q = qmap[cond.q] ?? cond.q;
+    cond.value = Array.isArray(cond.value) ? cond.value.map(v => omap[v] ?? v) : (omap[cond.value] ?? cond.value);
+  };
+  for (const b of c.branches) { b.uid = uid("b"); fix(b.when); b.goto = null; b.out = null; b.actions = []; }
+  c.otherwise = { goto: null, out: null, actions: [], say: "" };
+  doc.nodes[c.uid] = c;
+  sel = { nodes: new Set([c.uid]), wire: null };
+  checkpoint(); renderAll();
+  toast(`Copied to ${c.id}. Wires aren't copied.`);
+}
+function connect(key, targetId) {
+  const target = doc.nodes[targetId];
+  if (!target) return;
+  if (key === "start") {
+    if (target.kind !== "decision") return toast("Camera frame has to lead to a decision node.");
+    doc.root = targetId;
+  } else {
+    const e = exitByKey(key);
+    if (!e) return;
+    if (targetId === e.n.uid) return toast("A node can't lead back to itself.");
+    if (target.kind === "decision") e.t.goto = targetId;
+    else if (target.kind === "action") { e.t.actions ||= []; if (!e.t.actions.includes(targetId)) e.t.actions.push(targetId); }
+    else e.t.out = targetId;
+  }
+  checkpoint(); renderAll();
+}
+
+// ---------------------------------------------------------------- canvas interaction
+function toWorld(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (clientX - r.left - view.x) / view.z, y: (clientY - r.top - view.y) / view.z };
+}
+function zoomAt(clientX, clientY, z) {
+  z = clamp(z, 0.15, 2);
+  const r = canvas.getBoundingClientRect(), wx = (clientX - r.left - view.x) / view.z, wy = (clientY - r.top - view.y) / view.z;
+  view.z = z; view.x = clientX - r.left - wx * z; view.y = clientY - r.top - wy * z;
+  applyView(); persist();
+}
+function zoomBy(f) { const r = canvas.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, view.z * f); }
+function bounds(ids) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const id of ids) {
+    const p = posOf(id), s = sizes[id] || { w: 200, h: 80 };
+    if (!p) continue;
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + s.w); y1 = Math.max(y1, p.y + s.h);
+  }
+  return isFinite(x0) ? { x0, y0, x1, y1 } : null;
+}
+function fit() {
+  const b = bounds(["start", ...Object.keys(doc.nodes)]);
+  const r = canvas.getBoundingClientRect();
+  if (!b || !r.width) return;
+  const pad = 50, z = clamp(Math.min((r.width - pad * 2) / (b.x1 - b.x0), (r.height - pad * 2) / (b.y1 - b.y0), 1), 0.15, 1);
+  view.z = z;
+  view.x = (r.width - (b.x1 - b.x0) * z) / 2 - b.x0 * z;
+  view.y = Math.max(pad - b.y0 * z, (r.height - (b.y1 - b.y0) * z) / 2 - b.y0 * z);
+  applyView(); persist();
+}
+function centerOn(id) {
+  const p = posOf(id), s = sizes[id] || { w: 200, h: 80 }, r = canvas.getBoundingClientRect();
+  if (!p) return;
+  const sx = view.x + p.x * view.z, sy = view.y + p.y * view.z;
+  if (sx > 20 && sy > 20 && sx + s.w * view.z < r.width - 20 && sy + Math.min(s.h, 200) * view.z < r.height - 20) return;
+  view.x = r.width / 2 - (p.x + s.w / 2) * view.z;
+  view.y = r.height / 3 - p.y * view.z;
+  applyView(); persist();
+}
+
+canvas.addEventListener("pointerdown", e => {
+  if (e.button !== 0 && e.button !== 1) return;
+  if (e.target.closest(".zoombar, #quick")) return;
+  closeMenus();
+  const del = e.target.closest("[data-delwire]");
+  if (del) { deleteWire(del.dataset.delwire); return; }
+  const port = e.button === 0 && e.target.closest(".port.out");
+  const nodeEl = e.button === 0 && e.target.closest(".node");
+  const wireEl = e.button === 0 && e.target.closest("[data-wire]");
+  const pt = toWorld(e.clientX, e.clientY);
+  if (port) drag = { type: "connect", port: port.dataset.out, cur: pt };
+  else if (nodeEl) {
+    const id = nodeEl.dataset.uid;
+    if (e.shiftKey) { sel.nodes.has(id) ? sel.nodes.delete(id) : sel.nodes.add(id); }
+    else if (!sel.nodes.has(id)) sel.nodes = new Set([id]);
+    const was = sel.wire; sel.wire = null; pendingNewOut = null;
+    renderSelection(); if (was) renderWires(); renderInspector();
+    drag = { type: "move", start: pt, moved: false, id, shift: e.shiftKey, orig: Object.fromEntries([...sel.nodes].map(k => [k, { ...posOf(k) }])) };
+  } else if (wireEl) { sel = { nodes: new Set(), wire: wireEl.dataset.wire }; renderSelection(); renderWires(); renderInspector(); return; }
+  else if (e.shiftKey && e.button === 0) drag = { type: "marquee", sx: e.clientX, sy: e.clientY, start: pt };
+  else { drag = { type: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false }; canvas.classList.add("panning"); }
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (drag.type === "pan") {
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    view.x = drag.vx + dx; view.y = drag.vy + dy; applyView();
+  } else if (drag.type === "move") {
+    const pt = toWorld(e.clientX, e.clientY), dx = pt.x - drag.start.x, dy = pt.y - drag.start.y;
+    if (!drag.moved && Math.hypot(dx, dy) * view.z < 3) return;
+    drag.moved = true;
+    for (const [id, o] of Object.entries(drag.orig)) {
+      const p = posOf(id);
+      p.x = e.altKey ? o.x + dx : Math.round((o.x + dx) / 10) * 10;
+      p.y = e.altKey ? o.y + dy : Math.round((o.y + dy) / 10) * 10;
+      const el = nodesEl.querySelector(`[data-uid="${id}"]`);
+      if (el) el.style.transform = `translate(${p.x}px,${p.y}px)`;
+    }
+    renderWires();
+  } else if (drag.type === "connect") {
+    drag.cur = toWorld(e.clientX, e.clientY);
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".node");
+    for (const el of $$(".node.drop-target", nodesEl)) if (el !== over) el.classList.remove("drop-target");
+    if (over && over.dataset.uid !== "start") over.classList.add("drop-target");
+    renderWires();
+  } else if (drag.type === "marquee") {
+    const m = $("#marquee"), r = canvas.getBoundingClientRect();
+    Object.assign(m.style, { left: `${Math.min(drag.sx, e.clientX) - r.left}px`, top: `${Math.min(drag.sy, e.clientY) - r.top}px`,
+                             width: `${Math.abs(e.clientX - drag.sx)}px`, height: `${Math.abs(e.clientY - drag.sy)}px` });
+    m.hidden = false;
+    drag.end = toWorld(e.clientX, e.clientY);
+  }
+});
+canvas.addEventListener("pointerup", e => {
+  const d = drag;
+  drag = null;
+  canvas.classList.remove("panning");
+  if (!d) return;
+  if (d.type === "pan" && !d.moved && e.button === 0) { if (sel.nodes.size || sel.wire) select(null); }
+  else if (d.type === "pan") persist();
+  else if (d.type === "move") {
+    if (d.moved) checkpoint();
+    else if (!d.shift && sel.nodes.size > 1) select(d.id);
+  } else if (d.type === "connect") {
+    for (const el of $$(".node.drop-target", nodesEl)) el.classList.remove("drop-target");
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    const nodeEl = over?.closest(".node");
+    if (nodeEl && nodeEl.dataset.uid !== "start") connect(d.port, nodeEl.dataset.uid);
+    else if (over && canvas.contains(over) && !nodeEl) openQuick(e.clientX, e.clientY, d.port);
+    renderWires();
+  } else if (d.type === "marquee") {
+    $("#marquee").hidden = true;
+    if (d.end) {
+      const x0 = Math.min(d.start.x, d.end.x), x1 = Math.max(d.start.x, d.end.x), y0 = Math.min(d.start.y, d.end.y), y1 = Math.max(d.start.y, d.end.y);
+      const hit = ["start", ...Object.keys(doc.nodes)].filter(id => { const p = posOf(id), s = sizes[id] || { w: 0, h: 0 }; return p.x < x1 && p.x + s.w > x0 && p.y < y1 && p.y + s.h > y0; });
+      sel = { nodes: new Set(hit), wire: null };
+      renderSelection(); renderWires(); renderInspector();
+    }
+  }
+});
+canvas.addEventListener("pointercancel", () => { drag = null; canvas.classList.remove("panning"); $("#marquee").hidden = true; renderWires(); });
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  // the wheel zooms around the pointer; trackpad pinches arrive as ctrl+wheel with small deltas, so they get a bigger step
+  const step = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 1 : (e.ctrlKey ? 0.01 : 0.002);
+  zoomAt(e.clientX, e.clientY, view.z * Math.exp(-e.deltaY * step));
+}, { passive: false });
+canvas.addEventListener("dblclick", e => { if (!e.target.closest(".node, .zoombar, #quick, [data-wire]")) openQuick(e.clientX, e.clientY, null); });
+canvas.addEventListener("dragover", e => { if (e.dataTransfer.types.includes("text/x-clef-template")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+canvas.addEventListener("drop", e => {
+  const key = e.dataTransfer.getData("text/x-clef-template");
+  if (!key) return;
+  e.preventDefault();
+  const p = toWorld(e.clientX, e.clientY);
+  addTemplate(key, p.x - 20, p.y - 20, null);
+});
+$("#z-in").onclick = () => zoomBy(1.2);
+$("#z-out").onclick = () => zoomBy(1 / 1.2);
+$("#z-fit").onclick = fit;
+
+// ---------------------------------------------------------------- library + quick add
+function addTemplate(key, x, y, port) {
+  const tpl = TEMPLATES[key];
+  if (tpl.result) { openQuick(null, null, port, { x, y }, true); return; }
+  if (tpl.action) {
+    const a = makeAction(tpl.action, Math.round(x / 10) * 10, Math.round(y / 10) * 10);
+    if (port) connect(port, a.uid);
+    sel = { nodes: new Set([a.uid]), wire: null };
+    checkpoint(); renderAll();
+    return;
+  }
+  const n = tpl.build(Math.round(x / 10) * 10, Math.round(y / 10) * 10);
+  if (port) connect(port, n.uid);
+  sel = { nodes: new Set([n.uid]), wire: null };
+  checkpoint(); renderAll();
+}
+function libraryHtml() {
+  const item = ([k, t]) => `<button class="lib-item${t.result ? " result" : t.action ? " action" : ""}" draggable="true" data-tpl="${k}"><b>${t.action ? ACTION_TEXT[t.action][0] + " " : ""}${esc(t.label)}</b><span>${esc(t.hint)}</span></button>`;
+  const all = Object.entries(TEMPLATES);
+  return `<div class="lib-head">Decisions</div>${all.filter(([, t]) => !t.result && !t.action).map(item).join("")}
+    <div class="lib-head">End of a path</div>${all.filter(([, t]) => t.result).map(item).join("")}
+    <div class="lib-head">Actions</div>${all.filter(([, t]) => t.action).map(item).join("")}`;
+}
+$("#library").innerHTML = libraryHtml();
+$("#library").addEventListener("dragstart", e => { const it = e.target.closest("[data-tpl]"); if (it) { e.dataTransfer.setData("text/x-clef-template", it.dataset.tpl); e.dataTransfer.effectAllowed = "copy"; } });
+$("#library").addEventListener("click", e => {
+  const it = e.target.closest("[data-tpl]");
+  if (!it) return;
+  const r = canvas.getBoundingClientRect(), p = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  const k = Object.keys(doc.nodes).length % 6;
+  if (TEMPLATES[it.dataset.tpl].result) openQuick(r.left + r.width / 2, r.top + r.height / 2, null, { x: p.x + k * 20, y: p.y + k * 20 }, true);
+  else addTemplate(it.dataset.tpl, p.x - 136 + k * 20, p.y - 60 + k * 20, null);
+});
+function openQuick(clientX, clientY, port, worldPt, resultOnly = false) {
+  const r = canvas.getBoundingClientRect();
+  if (clientX == null) { clientX = r.left + view.x + worldPt.x * view.z; clientY = r.top + view.y + worldPt.y * view.z; }
+  quick = { port, at: worldPt || toWorld(clientX, clientY) };
+  const m = $("#quick");
+  const items = Object.entries(TEMPLATES).filter(([, t]) => !(port === "start" && (t.result || t.action)));
+  m.innerHTML = resultOnly ? quickResultHtml()
+    : `<div class="sub" style="padding:4px 8px">${port ? "Add and connect" : "Add"}</div>` + items.map(([k, t]) => `${t.action === "snapshot" || t.result ? "<hr>" : ""}<button data-q-tpl="${k}"><span>${t.action ? ACTION_TEXT[t.action][0] + " " : ""}${esc(t.label)}</span></button>`).join("");
+  m.hidden = false;
+  m.style.left = `${clamp(clientX - r.left, 4, r.width - 240)}px`;
+  m.style.top = `${clamp(clientY - r.top, 4, r.height - m.offsetHeight - 4)}px`;
+  $("input", m)?.focus();
+}
+function quickResultHtml() {
+  const existing = results().slice(0, 8).map(r => `<button data-q-result="${r.uid}"><span>⚑ ${esc(r.label)}</span><span class="sub">existing</span></button>`).join("");
+  return `<div class="newout"><input type="text" id="quick-label" placeholder="Result label, e.g. Ladder in use"><button class="primary" id="quick-ok">Add</button></div>${existing ? `<hr>${existing}` : ""}`;
+}
+$("#quick").addEventListener("click", e => {
+  const t = e.target.closest("[data-q-tpl]"), ex = e.target.closest("[data-q-result]");
+  if (t) {
+    if (TEMPLATES[t.dataset.qTpl].result) { const m = $("#quick"); m.innerHTML = quickResultHtml(); $("#quick-label").focus(); return; }
+    const { port, at } = quick; closeMenus(); addTemplate(t.dataset.qTpl, at.x + 10, at.y - 16, port);
+  } else if (ex) { const { port } = quick; closeMenus(); if (port) connect(port, ex.dataset.qResult); else select(ex.dataset.qResult, true); }
+  else if (e.target.id === "quick-ok") commitQuickResult();
+});
+$("#quick").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "quick-label") commitQuickResult(); if (e.key === "Escape") closeMenus(); });
+function commitQuickResult() {
+  const label = $("#quick-label")?.value.trim();
+  if (!label) return $("#quick-label")?.focus();
+  const { port, at } = quick;
+  closeMenus();
+  const { r, reused } = makeResult(label, Math.round((at.x + 10) / 10) * 10, Math.round((at.y - 16) / 10) * 10);
+  if (reused) toast(`Linked to the existing result “${r.label}”.`);
+  if (port) connect(port, r.uid); else { sel = { nodes: new Set([r.uid]), wire: null }; checkpoint(); renderAll(); }
+}
+function closeMenus() { $("#quick").hidden = true; $("#open-menu").hidden = true; quick = null; }
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".menu, #btn-open")) closeMenus(); });
+
+// ---------------------------------------------------------------- tidy layout
+function tidy() {
+  renderNodes();
+  const GX = 100, GY = 26, colOf = {}, top = {}, placed = new Set(["start"]);
+  const kids = id => {
+    if (id === "start") return doc.root && doc.nodes[doc.root] ? [doc.root] : [];
+    const n = doc.nodes[id];
+    if (!n || n.kind !== "decision") return [];
+    const out = [];
+    for (const e of exits(n)) for (const t of [e.t.goto, e.t.out, ...(e.t.actions || [])]) if (t && doc.nodes[t] && !out.includes(t)) out.push(t);
+    return out;
+  };
+  const lay = (id, col, y) => {
+    colOf[id] = col;
+    const h = sizes[id]?.h ?? 80, mine = kids(id).filter(k => !placed.has(k));
+    mine.forEach(k => placed.add(k));
+    let cursor = y;
+    for (const k of mine) cursor += lay(k, col + 1, cursor) + GY;
+    const span = mine.length ? cursor - GY - y : 0;
+    top[id] = span > h ? y + (span - h) / 2 : y;
+    return Math.max(h, span);
+  };
+  let bottom = lay("start", 0, 0) + 80;
+  const rest = [...decisions(), ...results(), ...actionNodes()].filter(n => !placed.has(n.uid));
+  for (const n of rest) if (!placed.has(n.uid)) { placed.add(n.uid); bottom += lay(n.uid, n.kind === "decision" ? 1 : 2, bottom) + 60; }
+  const width = {};
+  for (const [id, c] of Object.entries(colOf)) width[c] = Math.max(width[c] || 0, sizes[id]?.w ?? 200);
+  const colX = [0];
+  for (let c = 1; c <= Math.max(...Object.values(colOf)); c++) colX[c] = colX[c - 1] + (width[c - 1] || 200) + GX;
+  for (const [id, c] of Object.entries(colOf)) { const p = posOf(id); p.x = colX[c]; p.y = Math.round(top[id]); }
+  checkpoint(); renderAll(); fit();
+}
+
+// ---------------------------------------------------------------- open, import, export, save
+async function api(path, body) {
+  try {
+    const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+    const data = await r.json().catch(() => ({}));
+    return r.ok ? { ok: true, ...data } : { ok: false, detail: data.detail || `HTTP ${r.status}` };
+  } catch (err) { return { ok: false, offline: true, detail: "the builder server isn't reachable" }; }
+}
+async function refreshServer() {
+  if (location.protocol === "file:") { server = { ok: false, running: false, files: [] }; renderStatus(); return; }
+  const r = await api("/api/files");
+  server = r.ok ? { ok: true, running: r.argus_running, owned: r.argus_owned, files: r.files, dir: r.dir || "argus" } : { ok: false, running: false, owned: false, files: [], dir: server.dir };
+  $("#save-name").setAttribute("aria-label", `File name in ${server.dir}`);
+  $("#save-dir").textContent = server.dir;
+  renderStatus();
+  if (!$("#drawer").hidden) renderDrawer();
+}
+function loadTree(t, name, sourceText) {
+  checkpoint();
+  const { doc: d, positioned, notes } = importTree(t);
+  doc = d; file = name; sel = { nodes: new Set(), wire: null }; pendingNewOut = null;
+  renderAll();
+  if (positioned) fit(); else tidy();
+  checkpoint();
+  savedText = name ? compiledText() : null;
+  setSaveName(name);
+  renderStatus(); persist();
+  if (notes.length) toast(notes.join(" "));
+}
+async function openFile(name) {
+  const r = await api(`/api/file?name=${encodeURIComponent(name)}`);
+  if (!r.ok) return toast(`Couldn't open ${name}: ${r.detail}`);
+  try { loadTree(JSON.parse(r.text), name); toast(`Opened ${name}. Ctrl+Z goes back to what you had.`); }
+  catch (err) { toast(`${name} isn't a tree the builder can read: ${err.message}`); }
+}
+function renderOpenMenu() {
+  const files = server.files.map(f => `<button data-open="${esc(f.name)}"><span class="mono">${esc(f.name)}</span><span class="sub">${f.live ? "live tree" : new Date(f.modified * 1000).toLocaleDateString()}</span></button>`).join("");
+  $("#open-menu").innerHTML = (server.ok ? `<div class="sub" style="padding:4px 8px">From ${esc(server.dir)}</div>${files || '<div class="sub" style="padding:4px 8px">No tree files yet</div>'}<hr>` : "")
+    + `<button data-open-action="file"><span>Import a JSON file…</span></button><button data-open-action="paste"><span>Paste JSON…</span></button>`;
+}
+$("#btn-open").onclick = async () => {
+  const m = $("#open-menu");
+  if (!m.hidden) return closeMenus();
+  await refreshServer();
+  renderOpenMenu(); m.hidden = false;
+};
+$("#open-menu").addEventListener("click", e => {
+  const f = e.target.closest("[data-open]"), a = e.target.closest("[data-open-action]");
+  if (!f && !a) return;
+  closeMenus();
+  if (f) openFile(f.dataset.open);
+  else if (a.dataset.openAction === "file") $("#file-input").click();
+  else { $("#paste-msg").textContent = ""; $("#paste-text").value = ""; $("#paste-dlg").showModal(); }
+});
+$("#file-input").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { loadTree(JSON.parse(await f.text()), null); toast(`Imported ${f.name}. Save it from Compile & export.`); }
+  catch (err) { toast(`Couldn't import ${f.name}: ${err.message}`); }
+};
+$("#paste-cancel").onclick = () => $("#paste-dlg").close();
+$("#paste-ok").onclick = () => {
+  try { loadTree(JSON.parse($("#paste-text").value), null); $("#paste-dlg").close(); toast("Imported. Save it from Compile & export."); }
+  catch (err) { $("#paste-msg").textContent = err.message; }
+};
+$("#btn-new").onclick = () => {
+  checkpoint();
+  doc = blankDoc(); file = null; savedText = null; sel = { nodes: new Set(), wire: null };
+  setSaveName(null);
+  const g = TEMPLATES.gate.build(320, 140);
+  doc.root = g.uid;
+  checkpoint(); renderAll(); fit();
+  toast("New tree. Ctrl+Z brings back the old one.");
+};
+$("#btn-undo").onclick = undo;
+$("#btn-redo").onclick = redo;
+$("#btn-layout").onclick = tidy;
+function setSaveName(name) {   // the save box always follows the open file; new trees never default to the live tree.json
+  $("#save-name").value = name || "tree.new.json";
+  $("#save-name").dataset.touched = "";
+}
+function openDrawer() {
+  if (!$("#test-drawer").hidden) closeTest();
+  const d = $("#drawer");
+  d.hidden = false;
+  if (!$("#save-name").dataset.touched) $("#save-name").value = file || "tree.new.json";
+  issues = validate(); renderDrawer();
+}
+$("#btn-compile").onclick = () => $("#drawer").hidden ? openDrawer() : ($("#drawer").hidden = true);
+$("#btn-close").onclick = () => { $("#drawer").hidden = true; };
+$("#save-name").addEventListener("input", e => { e.target.dataset.touched = "1"; renderRunHint(); });
+$("#test-cam").addEventListener("change", e => { testCam = e.target.value; actSim = {}; logSim = {}; renderEngine(); });
+function renderRunHint() {
+  const name = ($("#save-name").value.trim() || "tree.json").replace(/[^A-Za-z0-9_.-]/g, "_");
+  const tree = name === "tree.json" ? "" : `--tree ${server.dir}/${name} `;
+  $("#run-hint").innerHTML = `Run it from a terminal (after saving):<code>argus ${esc(tree)}--source rtsp://user:password@camera-ip:554/stream</code>
+    More cameras: repeat <b>-s name=address</b>, or list them in a file and pass <b>--sources cameras.txt</b>. A downloaded file runs the same way with <b>--tree path/to/file.json</b>. Logs and snapshots go to ${esc(server.dir)} unless you add <b>--path ~/somewhere</b>. It prints what it sees; this page and the dashboard are optional. <b>argus --help</b> lists the rest.`;
+}
+$("#drawer").addEventListener("change", e => { if (e.target.id === "budget") { budget = clamp(Number(e.target.value) || 1, 0.1, 30); issues = validate(); refresh(); } });
+$("#issues").addEventListener("click", e => {
+  const li = e.target.closest("[data-issue]");
+  if (!li) return;
+  const id = JSON.parse($("#issues").dataset.list || "[]")[Number(li.dataset.issue)];
+  if (id) select(id, true);
+});
+$("#btn-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(compiledText()); toast("Copied the compiled tree."); }
+  catch { const r = document.createRange(); r.selectNodeContents($("#json")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selected: press Ctrl+C to copy."); }
+};
+$("#btn-download").onclick = () => {
+  const name = ($("#save-name").value.trim() || "tree.json").replace(/[^A-Za-z0-9_.-]/g, "_");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([compiledText()], { type: "application/json" }));
+  a.download = name.endsWith(".json") ? name : `${name}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("#btn-save").onclick = async () => {
+  const name = $("#save-name").value.trim(), msg = $("#save-msg");
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\.json$/.test(name)) { msg.className = "msg err"; msg.textContent = "Use letters, numbers, _ . or - and end the name in .json, like weapons_tree.json."; return; }
+  if (name === "config.json") { msg.className = "msg err"; msg.textContent = "config.json holds Argus's camera settings. Pick another name."; return; }
+  const text = compiledText();
+  const r = await api("/api/save", { name, text });
+  if (!r.ok) { msg.className = "msg err"; msg.textContent = `Not saved: ${r.detail}`; return; }
+  file = name; savedText = text; $("#save-name").dataset.touched = "";
+  msg.className = "msg";
+  msg.innerHTML = `<b>Saved ${esc(name)}</b>${r.backup ? ` (previous version kept as .tree-history/${esc(r.backup)})` : ""}. `
+    + (r.live ? (r.argus_running ? "Argus is switching to it on its next frame." : "Argus will use it when it next starts.") : "Open it later from Open ▾, or save it as tree.json to make it live.");
+  toast(`Saved ${name}.`);
+  checkpoint(); refreshServer();
+};
+
+// ---------------------------------------------------------------- test mode
+function fmtAnswer(a) {
+  if (!a) return "";
+  if (a.type === "noul") return `${Math.round(a.noul * 100)}%`;
+  if (a.type === "score") return fmtNum(a.score);
+  if (a.type === "choice") { const p = a.probabilities?.[a.choice] ?? a.confidence; return p != null ? `${a.choice} ${Math.round(p * 100)}%` : String(a.choice); }
+  return "";
+}
+function overlay() {
+  if (!testRun || $("#test-drawer").hidden || !$("#test-show").checked) return null;
+  const visited = new Map(), taken = new Set(), reached = new Set(), fired = new Set();
+  for (const s of testRun.r.steps) {
+    const id = testRun.map.idToUid[s.node];
+    if (!id || !doc.nodes[id]) continue;
+    visited.set(id, s);
+    for (const i of s.taken) {
+      const key = testRun.map.exits[s.node]?.[i], e = key && exitByKey(key);
+      if (!e) continue;
+      taken.add(key);
+      if (e.t.out) reached.add(e.t.out);
+      for (const a of e.t.actions || []) fired.add(a);
+    }
+  }
+  return { visited, taken, reached, fired };
+}
+function simulateLog(outcomes, tree) {   // Argus's event-log rules, without writing anything
+  const now = Date.now() / 1000, out = [], present = new Set(outcomes);
+  for (const [label, spec] of Object.entries(tree.record?.outcomes || {})) {
+    const when = spec.when || "start", need = spec.min_frames ?? 1;
+    const st = logSim[label] ||= { present: 0, absent: 0, active: false, first: 0, start: 0, last: 0 };
+    let state = "idle", text = "not on this frame";
+    if (present.has(label)) {
+      if (!st.present) st.first = now;
+      st.present++; st.absent = 0; st.last = now;
+      if (when === "every") { state = "fire"; text = "would write a “seen” row"; }
+      else if (st.active) { state = "held"; text = "still happening, already logged as started"; }
+      else if (st.present >= need) { st.active = true; st.start = st.first; state = "fire"; text = "would write a “started” row"; }
+      else { state = "building"; text = `on ${st.present} of ${need} frames in a row`; }
+    } else {
+      st.present = 0; st.absent++;
+      if (st.active && st.absent >= need) {
+        st.active = false;
+        if (when === "start_end") { state = "fire"; text = `would write an “ended” row (lasted ${Math.round(st.last - st.start)} s)`; }
+        else text = "gone, so the next time it shows is a new occurrence";
+      } else if (st.active) { state = "building"; text = `gone ${st.absent} of ${need} frames`; }
+    }
+    out.push({ label, state, text });
+  }
+  return out;
+}
+function simulateActions(hits, tree) {   // the same rules Argus uses, without doing anything
+  const now = Date.now() / 1000, out = [];
+  for (const [id, spec] of Object.entries(tree.actions || {})) {
+    const st = actSim[id] ||= { streak: 0, last: -Infinity, armed: true }, need = spec.min_frames ?? 1;
+    let state, text;
+    if (!(id in hits)) { st.streak = 0; st.armed = true; state = "idle"; text = "not triggered on this frame"; }
+    else if (++st.streak < need) { state = "building"; text = `matched ${st.streak} of ${need} frames in a row`; }
+    else if ((spec.once ?? true) && !st.armed) { state = "held"; text = "already fired for this occurrence"; }
+    else if (now - st.last < (spec.cooldown_s ?? 30)) { state = "cooldown"; text = `cooling down, ${Math.ceil((spec.cooldown_s ?? 30) - (now - st.last))} s left`; }
+    else { st.last = now; st.armed = false; state = "fire"; text = "would fire now"; }
+    out.push({ id, type: spec.type, state, text, rules: hits[id] || [] });
+  }
+  return out;
+}
+function renderEngine() {
+  const el = $("#engine"), owned = server.owned;
+  const stop = owned ? `<button data-eng="stop" title="Stops the Argus the builder started and frees the GPU">Stop Argus</button>` : "";
+  el.innerHTML = {
+    unknown: `<p class="status"><i>…</i><span>Checking Argus…</span></p>`,
+    offline: `<p class="status bad"><i>✕</i><span>The builder server isn't reachable.</span></p>`,
+    down: `<p class="status warn"><i>●</i><span>Argus isn't running. Tests use the Clef model inside it.</span></p>
+      <button class="primary" data-eng="start">Start Argus for testing</button>
+      <p class="hint">Loads Clef onto the GPU (about 18 GB). Its live loop starts paused, so only your tests use the GPU and no actions fire.</p>`,
+    starting: `<p class="status"><i>…</i><span>Starting Argus…</span></p>`,
+    loading: `<p class="status"><i>…</i><span>Argus is loading Clef onto the GPU…</span></p>${stop}`,
+    ready: `<p class="status good"><i>✓</i><span>Clef is ready. Argus's live loop is ${engine.paused ? "paused" : "running"}.</span></p>${stop}`,
+    error: `<p class="status bad"><i>✕</i><span>Clef failed to load: ${esc(engine.model?.detail)}</span></p>${stop}`,
+  }[engine.state];
+  const cams = engine.cameras || [], pick = $("#test-cam");
+  if (cams.length && !cams.some(c => c.name === testCam)) testCam = cams[0].name;
+  const names = cams.map(c => c.name).join("\n");
+  if (pick.dataset.names !== names) {   // only rebuild when the list changes, so an open menu stays open
+    pick.innerHTML = cams.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+    pick.dataset.names = names;
+  }
+  pick.value = testCam; pick.hidden = cams.length < 2;
+  const live = cams.find(c => c.name === testCam) || engine.live, test = engine.test;
+  const dash = `<a href="http://127.0.0.1:8765/${cams.length > 1 ? `?cam=${encodeURIComponent(testCam)}` : ""}" target="_blank" rel="noopener">Argus's dashboard</a>`;
+  $("#src-live").innerHTML = !live ? "The frame Argus's own camera is showing. Argus isn't running yet."
+    : live.source ? `${esc(live.source)} · ${esc(live.status)}. Change it on ${dash}.` : `No camera is set in Argus. Set one on ${dash}, or use a source above.`;
+  const m = $("#test-source-msg");
+  m.className = srcError ? "msg err" : "msg";
+  m.textContent = srcError || (test ? `Connected to ${test.source} · ${test.status}${test.fps ? ` · ${test.fps} fps` : ""}`
+    : "Type an address and press Connect. Only used for testing: Argus's own camera stays as it is.");
+  updateRunButton();
+}
+async function pollEngine() {
+  if (!server.ok) { engine = { state: "offline" }; return renderEngine(); }
+  if (engine.state === "starting" && Date.now() - engine.since < 4000) return;
+  const r = await api("/api/argus/test/status");
+  engine = !r.ok ? { state: "down" }
+    : { state: r.model.status === "ready" ? "ready" : r.model.status === "error" ? "error" : "loading", model: r.model, paused: r.paused, live: r.live, test: r.test, cameras: r.cameras || [] };
+  const f = await api("/api/files");
+  if (f.ok) server.owned = f.argus_owned;
+  renderEngine();
+}
+function updateRunButton() {
+  const b = $("#test-run");
+  const why = engine.state !== "ready" ? "Argus isn't ready" : testSrc === "image" && !testImage ? "Choose an image first"
+    : testSrc === "test" && !engine.test ? "Connect a test source first" : "";
+  b.disabled = testBusy || !!why;
+  b.title = why;
+}
+function testError(text) { const m = $("#test-msg"); m.textContent = text || ""; m.hidden = !text; }
+async function runTest() {
+  clearTimeout(testTimer);
+  if (testBusy || $("#test-drawer").hidden) return;
+  issues = validate();
+  const errs = issues.filter(i => i.level === "error").length;
+  if (errs) { testError(`Fix ${plural(errs, "problem")} first; Compile & export lists them.`); return scheduleTest(); }
+  if (engine.state !== "ready") { testError("Argus isn't ready yet."); return scheduleTest(); }
+  const tree = compile(), map = tree._map;
+  delete tree._editor;
+  const body = { tree, source: testSrc };
+  if (testSrc === "live" && testCam) body.cam = testCam;
+  if (testSrc === "image") { if (!testImage) return testError("Choose an image first."); body.image = testImage.data; }
+  testBusy = true; updateRunButton(); $("#test-run").textContent = "Running…";
+  const r = await api("/api/argus/test", body);
+  testBusy = false; $("#test-run").textContent = "▶ Run once"; updateRunButton();
+  if (!r.ok) testError(r.detail);
+  else {
+    testError("");
+    testRun = { r, map, tree, at: new Date(), source: testSrc === "image" ? testImage.name : testSrc === "test" ? engine.test?.source : ((engine.cameras || []).length > 1 ? `${testCam} · ` : "") + ((engine.cameras || []).find(c => c.name === testCam) || engine.live)?.source };
+    testRun.actions = simulateActions(r.hits, tree);
+    testRun.logged = simulateLog(r.outcomes || [], tree);
+    renderTestResult(); refresh();
+  }
+  scheduleTest();
+}
+function scheduleTest() {
+  clearTimeout(testTimer);
+  if ($("#test-loop").checked && !$("#test-drawer").hidden) testTimer = setTimeout(runTest, clamp(Number($("#test-every").value) || 2, 0.5, 60) * 1000);
+}
+function renderTestResult() {
+  const { r, map } = testRun;
+  if (r.frame) { $("#test-img").src = `data:image/jpeg;base64,${r.frame}`; $("#test-img").hidden = false; $("#test-empty").hidden = true; }
+  $("#test-frame-info").textContent = `${testRun.source || "frame"} · analysed at ${r.size[0]}×${r.size[1]} · ${testRun.at.toLocaleTimeString()}`;
+  const ruleName = (nid, i) => {
+    const e = exitByKey(map.exits[nid]?.[i] || "");
+    return !e ? `branch ${i + 1}` : e.i < 0 ? "otherwise" : `rule ${e.i + 1} (${describe(e.t.when, e.n)})`;
+  };
+  const path = r.steps.map(s => {
+    const n = doc.nodes[map.idToUid[s.node]], branches = testRun.tree.nodes[s.node]?.branches || [];
+    const took = s.taken.map(i => {
+      const say = branches[i]?.say;
+      return `${esc(ruleName(s.node, i))}${say && say !== "-" ? ` <span class="said">says “${esc(say)}”</span>` : ""}`;
+    });
+    const ans = Object.entries(s.answers).map(([q, a]) => `${esc(q)} ${esc(fmtAnswer(a))}`).join(" · ");
+    return `<li><b>${esc(n?.title || s.node)}</b> <span class="sub">${Math.round(s.ms)} ms</span>
+      ${ans ? `<span class="ans">${ans}</span>` : ""}
+      <span class="ans">${took.length ? `→ ${took.join(" · ")}` : "no rule matched, nothing under otherwise"}</span></li>`;
+  }).join("");
+  const seen = new Set(r.steps.map(s => s.node)), skipped = [];
+  for (const id of Object.keys(testRun.tree.nodes)) {
+    if (seen.has(id)) continue;
+    const from = [];
+    for (const [pid, pn] of Object.entries(testRun.tree.nodes)) (pn.branches || []).forEach((b, i) => { if (b.goto === id) from.push([pid, i]); });
+    if (!from.length) continue;   // not wired in, so it never runs
+    const title = nid => doc.nodes[map.idToUid[nid]]?.title || nid;
+    const why = from.map(([pid, i]) => seen.has(pid) ? `${title(pid)} › ${ruleName(pid, i)} wasn't taken` : `${title(pid)} didn't run`);
+    skipped.push(`<li class="skipped"><b>${esc(title(id))}</b> <span class="sub">skipped</span><span class="ans">${esc(why.join("; "))}</span></li>`);
+  }
+  const acts = testRun.actions.map(a => `<li class="${a.state}"><b>${ACTION_TEXT[a.type]?.[0] || ""} ${esc(a.id)}</b>: ${esc(a.text)}${a.rules.length ? ` <span class="sub">(${esc(a.rules.join(", "))})</span>` : ""}</li>`).join("");
+  const logs = (testRun.logged || []).map(l => `<li class="${l.state}"><b>≡ ${esc(l.label)}</b>: ${esc(l.text)}</li>`).join("");
+  const worded = Object.values(testRun.tree.nodes).some(n => (n.branches || []).some(b => "say" in b));
+  $("#test-result").innerHTML = `<div class="test-describe">${esc(r.description || r.headline)}</div>
+    <p class="test-results">Results: ${esc(r.headline)}${worded ? "" : " · Give rules a “Says” phrase (in each node's rules) to turn this into a sentence."}</p>
+    <div class="tiles">
+      <div class="tile"><div class="label">Time</div><div class="value">${fmtMs(r.ms)}</div></div>
+      <div class="tile"><div class="label">Clef calls</div><div class="value">${r.calls}</div></div>
+      <div class="tile"><div class="label">Questions</div><div class="value">${r.questions}</div></div>
+    </div>
+    <h3>Path <span class="sub">${r.steps.length} ran${skipped.length ? `, ${skipped.length} skipped` : ""}</span></h3><ol class="path">${path}</ol>
+    ${skipped.length ? `<ul class="path">${skipped.join("")}</ul>` : ""}
+    ${acts ? `<h3>Actions (simulated)</h3><ul class="acts">${acts}</ul>` : ""}
+    ${logs ? `<h3>Event log (simulated)</h3><ul class="acts">${logs}</ul>` : ""}`;
+}
+function setTestSource(src) {
+  testSrc = src; actSim = {}; logSim = {};
+  for (const o of $$("#test-src .src-opt")) { const on = o.dataset.src === src; o.classList.toggle("on", on); o.querySelector("input[type=radio]").checked = on; }
+  renderEngine();
+}
+function openTest() {
+  $("#drawer").hidden = true;
+  $("#test-drawer").hidden = false;
+  setTestSource(testSrc);
+  engine = { state: engine.state === "unknown" ? "unknown" : engine.state };
+  pollEngine();
+  clearInterval(engineTimer);
+  engineTimer = setInterval(pollEngine, 2500);
+  refresh();
+}
+function closeTest() {
+  $("#test-drawer").hidden = true;
+  clearInterval(engineTimer); clearTimeout(testTimer);
+  $("#test-loop").checked = false;
+  refresh();
+}
+function loadTestImage(f) {
+  if (!f || !f.type.startsWith("image/")) return toast("That isn't an image file.");
+  if (f.size > 15e6) return toast("That image is over 15 MB.");
+  const reader = new FileReader();
+  reader.onload = () => {
+    testImage = { name: f.name, data: String(reader.result).split(",")[1] };
+    $("#test-image-name").textContent = f.name;
+    $("#test-img").src = reader.result; $("#test-img").hidden = false; $("#test-empty").hidden = true;
+    $("#test-frame-info").textContent = `${f.name} · not run yet`;
+    actSim = {}; logSim = {}; updateRunButton();
+  };
+  reader.readAsDataURL(f);
+}
+$("#btn-test").onclick = () => $("#test-drawer").hidden ? openTest() : closeTest();
+$("#test-close").onclick = closeTest;
+$("#test-src").addEventListener("click", e => { const o = e.target.closest(".src-opt"); if (o && o.dataset.src !== testSrc && !e.target.closest("a")) setTestSource(o.dataset.src); });
+$("#test-source").addEventListener("focus", () => { if (testSrc !== "test") setTestSource("test"); });
+$("#test-source").addEventListener("input", () => { if (srcError) { srcError = ""; renderEngine(); } });
+$("#test-run").onclick = runTest;
+$("#test-loop").onchange = e => { if (e.target.checked) runTest(); else clearTimeout(testTimer); };
+$("#test-show").onchange = refresh;
+$("#test-pick").onclick = () => $("#test-file").click();
+$("#test-file").onchange = e => { loadTestImage(e.target.files[0]); e.target.value = ""; };
+$("#test-drawer").addEventListener("dragover", e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); $("#test-drawer").classList.add("dragover"); } });
+$("#test-drawer").addEventListener("dragleave", () => $("#test-drawer").classList.remove("dragover"));
+$("#test-drawer").addEventListener("drop", e => {
+  $("#test-drawer").classList.remove("dragover");
+  if (!e.dataTransfer.files.length) return;
+  e.preventDefault(); setTestSource("image"); loadTestImage(e.dataTransfer.files[0]);
+});
+$("#test-connect").onclick = async () => {
+  const input = $("#test-source"), value = input.value.trim();
+  setTestSource("test");
+  if (!value) return input.focus();
+  if (engine.state !== "ready" && engine.state !== "loading") { srcError = "Start Argus first (button below); it opens the source."; return renderEngine(); }
+  const r = await api("/api/argus/test/source", { source: value });
+  srcError = r.ok ? "" : r.detail;
+  if (r.ok) {
+    if (/\/\/[^/\s]*@/.test(value)) input.value = "";   // don't leave a camera password sitting in the field
+    engine.test = { source: r.source, status: "connecting", fps: 0 };
+    actSim = {};
+  }
+  renderEngine();
+  if (r.ok) setTimeout(pollEngine, 1500);
+};
+$("#test-source").addEventListener("keydown", e => { if (e.key === "Enter") $("#test-connect").click(); });
+$("#engine").addEventListener("click", async e => {
+  const b = e.target.closest("[data-eng]");
+  if (!b) return;
+  if (b.dataset.eng === "start") {
+    engine = { state: "starting", since: Date.now() }; renderEngine();
+    const r = await api("/api/argus/start", {});
+    if (!r.ok) { engine = { state: "down" }; renderEngine(); return toast(`Couldn't start Argus: ${r.detail}`); }
+    server.owned = true;
+    toast("Starting Argus. Loading Clef takes a little while.");
+  } else {
+    b.disabled = true;
+    const r = await api("/api/argus/stop", {});
+    if (!r.ok) return toast(r.detail);
+    $("#test-loop").checked = false; clearTimeout(testTimer);
+    toast("Argus stopped; the GPU is free.");
+  }
+  pollEngine();
+});
+
+// ---------------------------------------------------------------- keys, toast, boot
+document.addEventListener("keydown", e => {
+  const typing = e.target.closest("input, textarea, select, [contenteditable]") || $("#paste-dlg").open;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === "s") { e.preventDefault(); openDrawer(); return; }
+  if (typing) return;
+  if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (mod && k === "y") { e.preventDefault(); redo(); }
+  else if (mod && k === "d") { e.preventDefault(); duplicateSelection(); }
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
+  else if (k === "f" && !mod) fit();
+  else if ((e.key === "+" || e.key === "=") && !mod) zoomBy(1.2);
+  else if (e.key === "-" && !mod) zoomBy(1 / 1.2);
+  else if (e.key === "Escape") { closeMenus(); if (sel.nodes.size || sel.wire) select(null); }
+});
+let toastTimer = null;
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4200);
+}
+window.addEventListener("resize", () => renderWires());
+
+async function boot() {
+  applyView();
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE) || "null"); } catch { saved = null; }
+  await refreshServer();
+  if (saved?.doc?.nodes) {
+    doc = normalizeDoc(saved.doc); file = saved.file || null; savedText = saved.savedText ?? null; budget = saved.budget || 1.0;
+    if (saved.view) view = saved.view;
+    applyView(); lastSnap = snap(); renderAll();
+  } else if (server.files.some(f => f.name === "tree.json")) {
+    lastSnap = snap();
+    await openFile("tree.json");
+    past = [];
+  } else {
+    lastSnap = snap(); $("#btn-new").click(); past = [];
+  }
+  renderStatus();
+  setInterval(refreshServer, 15000);
+}
+boot();
+</script>
+</body>
+</html>
