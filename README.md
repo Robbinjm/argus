@@ -121,7 +121,7 @@ The builder is a node editor that needs no GPU and only the Python standard libr
 - **Results** are labels such as "Delivery". The results a frame reaches become its headline.
 - **Actions** hang off rules: **snapshot** (the full-size frame and a .json of the answers),
   **log** (a row in the event log), **webhook** (POSTs the event as JSON) and **notify** (a desktop
-  alert). Each one can wait for several frames in a row, fire once per occurrence and keep a
+  alert). Each one can wait for several frames (one missed frame in between is fine), fire once per occurrence and keep a
   cooldown, so a person standing at the door gives one snapshot, not one a second.
 - **The event log** records results you tick with "Log when this happens": a row when it starts, a
   row when it ends with how long it lasted, or a row on every frame. It's kept as CSV or JSON lines

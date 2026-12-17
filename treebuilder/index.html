@@ -569,7 +569,7 @@ function wordingEditor(q) {
 }
 const wordingOpen = new Set(), idWas = new Map();
 function actionSummary(a) {
-  return [a.minFrames > 1 ? `${a.minFrames} frames in a row` : "on the first match", a.once ? "once per occurrence" : "every match",
+  return [a.minFrames > 1 ? `after ${a.minFrames} frames` : "on the first match", a.once ? "once per occurrence" : "every match",
           a.cooldown ? `${a.cooldown} s cooldown` : "no cooldown"].join(" · ");
 }
 function* allConds(c) { if (!c) return; yield c; if (c.kind === "group") for (const i of c.items) yield* allConds(i); }
@@ -979,7 +979,7 @@ function validate() {
     (labelLog[r.label.trim()] ||= []).push(r);
     if (!r.log) continue;
     if (r.log.when !== "every" && (!Number.isInteger(r.log.minFrames) || r.log.minFrames < 1 || r.log.minFrames > 1000))
-      add("error", r.uid, `Result ${nodeName(r)}: “frames in a row” must be a whole number from 1 to 1000.`);
+      add("error", r.uid, `Result ${nodeName(r)}: the number of frames must be a whole number from 1 to 1000.`);
     if (r.log.when === "every") add("info", r.uid, `Result ${nodeName(r)} logs a row on every frame it shows: about 3,600 rows an hour at one frame a second.`);
   }
   for (const [label, rs] of Object.entries(labelLog))
@@ -991,7 +991,7 @@ function validate() {
     const nm = a.id || "(no id)";
     if (!ACTION_ID_RE.test(a.id)) add("error", a.uid, `Action ${nm}: IDs use letters, numbers, _ or -, start with a letter, and are at most 64 long (a snapshot's ID is its folder name).`);
     else if (aCount[a.id] > 1) add("error", a.uid, `Two actions share the ID “${a.id}”.`);
-    if (!Number.isInteger(a.minFrames) || a.minFrames < 1 || a.minFrames > 1000) add("error", a.uid, `Action ${nm}: “frames in a row” must be a whole number from 1 to 1000.`);
+    if (!Number.isInteger(a.minFrames) || a.minFrames < 1 || a.minFrames > 1000) add("error", a.uid, `Action ${nm}: the number of frames must be a whole number from 1 to 1000.`);
     if (typeof a.cooldown !== "number" || !isFinite(a.cooldown) || a.cooldown < 0) add("error", a.uid, `Action ${nm}: the cooldown must be 0 seconds or more.`);
     if (a.type === "webhook" && !/^https?:\/\/\S+$/.test(a.url.trim())) add("error", a.uid, `Action ${nm}: enter the webhook URL (http:// or https://).`);
     if (!actionUsers(a.uid).length) add("info", a.uid, `Action ${nm} isn't wired to any rule, so it's left out of the export.`);
@@ -1309,8 +1309,8 @@ function resultInspector(r) {
     ${r.log ? `<label class="field"><span>Write a row</span><select data-f="log:when">${Object.entries(LOG_WHEN).map(([k, t]) =>
         `<option value="${k}"${r.log.when === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       ${r.log.when === "every" ? `<p class="hint">One row per frame while it shows, about 3,600 an hour at one frame a second.</p>`
-        : `<div class="field"><span>It counts as ${r.log.when === "start_end" ? "started (and ended)" : "started"} after</span><div class="inline"><input type="number" min="1" max="1000" step="1" data-f="log:minFrames" value="${r.log.minFrames}"> frame${r.log.minFrames === 1 ? "" : "s"} in a row</div></div>
-      <p class="hint">${r.log.when === "start_end" ? `One “started” row when it begins, and one “ended” row with how long it lasted once it has been gone as many frames in a row.` : `One “started” row per occurrence. It can log again once the result has been gone as many frames in a row.`} At one frame a second, 2 ignores one-frame flickers.</p>`}` : ""}
+        : `<div class="field"><span>It counts as ${r.log.when === "start_end" ? "started (and ended)" : "started"} after</span><div class="inline"><input type="number" min="1" max="1000" step="1" data-f="log:minFrames" value="${r.log.minFrames}"> frame${r.log.minFrames === 1 ? "" : "s"}</div></div>
+      <p class="hint">${r.log.when === "start_end" ? `One “started” row when it begins, and one “ended” row with how long it lasted once it has been gone as many frames in a row.` : `One “started” row per occurrence. It can log again once the result has been gone as many frames in a row.`} One missed frame while it builds up doesn't reset the count. At one frame a second, 2 ignores one-off false alarms.</p>`}` : ""}
     ${logFormatField()}`;
 }
 function actionInspector(a) {
@@ -1329,10 +1329,10 @@ function actionInspector(a) {
     <label class="field"><span>ID${a.type === "snapshot" ? " (also its folder name)" : ""}</span><input type="text" class="mono" data-f="a:id" value="${esc(a.id)}" spellcheck="false"></label>
     ${kind}
     <h3>When it fires</h3>
-    <div class="field"><span>A rule wired to it has to match on</span><div class="inline"><input type="number" min="1" max="1000" step="1" data-f="a:minFrames" value="${a.minFrames}"> frame${a.minFrames === 1 ? "" : "s"} in a row</div></div>
-    <label class="chk"><input type="checkbox" data-f="a:once"${a.once ? " checked" : ""}><span><b>Once per occurrence.</b> After firing, wait until the rule stops matching before it can fire again.</span></label>
+    <div class="field"><span>A rule wired to it has to match on</span><div class="inline"><input type="number" min="1" max="1000" step="1" data-f="a:minFrames" value="${a.minFrames}"> frame${a.minFrames === 1 ? "" : "s"}</div></div>
+    <label class="chk"><input type="checkbox" data-f="a:once"${a.once ? " checked" : ""}><span><b>Once per occurrence.</b> After firing, wait until the rule has stopped matching (two frames in a row) before it can fire again.</span></label>
     <div class="field"><span>Never more often than every</span><div class="inline"><input type="number" min="0" step="1" data-f="a:cooldown" value="${a.cooldown}"> seconds</div></div>
-    <p class="hint">At one frame a second, 2 frames in a row ignores one-frame flickers, and “once per occurrence” gives one snapshot per event instead of one a second.</p>
+    <p class="hint">One missed frame in between doesn't reset the count, so a detection that flickers still adds up; two misses in a row do. At one frame a second, 2 ignores one-off false alarms, and “once per occurrence” gives one snapshot per event instead of one a second. With several cameras, each camera counts its own frames.</p>
     <h3>Fired by</h3>
     ${users.length ? `<ul class="used-by">${users.map(u => `<li><button data-a="select" data-v="${u.n.uid}">${esc(u.n.id)}</button> › ${u.i < 0 ? "otherwise" : `rule ${u.i + 1}: ${esc(describe(u.n.branches[u.i].when, u.n))}`}</li>`).join("")}</ul>`
       : `<p class="hint">No rule yet. Drag a rule's ● onto it, or tick it under a rule's Actions.</p>`}`;
@@ -2175,26 +2175,33 @@ function simulateLog(outcomes, tree) {   // Argus's event-log rules, without wri
       if (when === "every") { state = "fire"; text = "would write a “seen” row"; }
       else if (st.active) { state = "held"; text = "still happening, already logged as started"; }
       else if (st.present >= need) { st.active = true; st.start = st.first; state = "fire"; text = "would write a “started” row"; }
-      else { state = "building"; text = `on ${st.present} of ${need} frames in a row`; }
+      else { state = "building"; text = `on ${st.present} of ${need} frames`; }
     } else {
-      st.present = 0; st.absent++;
+      st.absent++;
+      if (st.absent >= Math.min(GAP_BREAK, need)) st.present = 0;
       if (st.active && st.absent >= need) {
         st.active = false;
         if (when === "start_end") { state = "fire"; text = `would write an “ended” row (lasted ${Math.round(st.last - st.start)} s)`; }
         else text = "gone, so the next time it shows is a new occurrence";
       } else if (st.active) { state = "building"; text = `gone ${st.absent} of ${need} frames`; }
+      else if (st.present) { state = "building"; text = `missed this frame; still on ${st.present} of ${need} (a second miss resets it)`; }
     }
     out.push({ label, state, text });
   }
   return out;
 }
+const GAP_BREAK = 2;   // as in Argus: one missed frame doesn't reset a min_frames count, two in a row do
 function simulateActions(hits, tree) {   // the same rules Argus uses, without doing anything
   const now = Date.now() / 1000, out = [];
   for (const [id, spec] of Object.entries(tree.actions || {})) {
-    const st = actSim[id] ||= { streak: 0, last: -Infinity, armed: true }, need = spec.min_frames ?? 1;
+    const st = actSim[id] ||= { streak: 0, miss: 0, last: -Infinity, armed: true }, need = spec.min_frames ?? 1;
     let state, text;
-    if (!(id in hits)) { st.streak = 0; st.armed = true; state = "idle"; text = "not triggered on this frame"; }
-    else if (++st.streak < need) { state = "building"; text = `matched ${st.streak} of ${need} frames in a row`; }
+    if (!(id in hits)) {
+      st.miss++;
+      if (st.miss >= Math.min(GAP_BREAK, need)) { st.streak = 0; st.armed = true; state = "idle"; text = "not triggered on this frame"; }
+      else { state = "building"; text = `missed this frame; still on ${st.streak} of ${need} (a second miss resets it)`; }
+    }
+    else if ((st.miss = 0, ++st.streak) < need) { state = "building"; text = `matched ${st.streak} of ${need} frames`; }
     else if ((spec.once ?? true) && !st.armed) { state = "held"; text = "already fired for this occurrence"; }
     else if (now - st.last < (spec.cooldown_s ?? 30)) { state = "cooldown"; text = `cooling down, ${Math.ceil((spec.cooldown_s ?? 30) - (now - st.last))} s left`; }
     else { st.last = now; st.armed = false; state = "fire"; text = "would fire now"; }

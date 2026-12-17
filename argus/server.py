@@ -44,15 +44,16 @@ Actions: a branch can also name actions, defined once at the top of the tree:
     log       writes a row to the event log (below)
     webhook   POSTs that JSON (no image) to "url"
     notify    desktop notification via notify-send ("message", default: the description)
-An action fires when a branch naming it has been taken on min_frames frames in a row; with
-"once" it then waits for those branches to stop matching, and never fires more often than every
-cooldown_s seconds.
+An action fires when a branch naming it has been taken on min_frames frames of that camera. One
+missed frame in between doesn't reset the count; two in a row do (with min_frames 1, any miss does).
+With "once" it then waits for that to happen before it can fire again, and it never fires more
+often than every cooldown_s seconds.
 
 Event log: results (outcomes) the tree marks get timestamped rows, and so does every "log" action.
     "record": {"format": "csv", "outcomes": {"Armed person": {"when": "start_end", "min_frames": 2}}}
     format   csv: logs/events-YYYY-MM-DD.csv (opens in Excel)  jsonl: logs/events-YYYY-MM-DD.jsonl
              sqlite: logs/events.db, table "events"
-    when     start: a "started" row once the result has shown on min_frames frames in a row
+    when     start: a "started" row once the result has shown on min_frames frames (one missed frame in between is fine)
              start_end: also an "ended" row, with duration_s, once it has been gone as many frames
              every: a "seen" row on every frame it shows (about 3,600 rows an hour at 1 frame/s)
     Columns: time, ts, camera, event, outcome, duration_s, description, results, frame, note, answers.
@@ -124,6 +125,7 @@ def say(text: str, always: bool = False) -> None:
 
 
 # ---- the GPU: Clef needs most of a 24 GB card, so say plainly when something else holds it
+GAP_BREAK = 2               # min_frames counts survive one missed frame; this many misses in a row reset them
 CLEF_NEEDS_MB = 20_000      # Clef-flash's weights plus room to analyse a frame (measured about 19.6 GB)
 GPU_WAIT_SAY_S = 60         # while waiting for memory, repeat the reason this often (or when it changes)
 
@@ -329,7 +331,9 @@ class Recorder:
                     st["active"], st["start"] = True, st["first"]
                     self.write(self.row("started", label, ctx, ts=st["first"], note=f"confirmed after {need} frames" if need > 1 else ""))
             else:
-                st["present"], st["absent"] = 0, st["absent"] + 1
+                st["absent"] += 1
+                if st["absent"] >= min(GAP_BREAK, need):
+                    st["present"] = 0
                 if st["active"] and st["absent"] >= need:
                     st["active"] = False
                     if when == "start_end":
@@ -454,14 +458,20 @@ class Actions:
 
     def update(self, specs: dict, hits: dict, ctx: dict) -> None:
         """Called once per analysed frame with the actions whose branches were taken on it."""
-        now, cam = time.time(), ctx.get("camera", "")
+        now, cam, short = time.time(), ctx.get("camera", ""), {}
         for aid, spec in specs.items():
-            st = self.state.setdefault((cam, aid), {"streak": 0, "last": 0.0, "armed": True})
+            st = self.state.setdefault((cam, aid), {"streak": 0, "miss": 0, "last": 0.0, "armed": True})
+            need = spec.get("min_frames", 1)
             if aid not in hits:
-                st["streak"], st["armed"] = 0, True
+                st["miss"] += 1
+                if st["miss"] >= min(GAP_BREAK, need):
+                    if 2 <= st["streak"] < need:
+                        short.setdefault((st["streak"], need), []).append(aid)
+                    st["streak"], st["armed"] = 0, True
                 continue
+            st["miss"] = 0
             st["streak"] += 1
-            if st["streak"] < spec.get("min_frames", 1) or (spec.get("once", True) and not st["armed"]):
+            if st["streak"] < need or (spec.get("once", True) and not st["armed"]):
                 continue
             if now - st["last"] < spec.get("cooldown_s", 30):
                 continue
@@ -473,6 +483,9 @@ class Actions:
                 self.recent.appendleft({"ts": ctx["ts"], "camera": cam, "action": aid, "type": spec["type"], "rules": hits[aid],
                                         "ok": False, "detail": "skipped: too many actions waiting"})
                 say(f"{tag(cam)}✕ {aid} skipped: too many actions waiting", always=True)
+        for (got, need), aids in sorted(short.items()):
+            say(f"{tag(cam)}· {', '.join(aids)} didn't fire: the rule matched {got} frames, "
+                f"{'it needs' if len(aids) == 1 else 'they need'} {need} (min_frames)")
 
     def _work(self):
         while True:
