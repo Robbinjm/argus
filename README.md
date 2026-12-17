@@ -114,19 +114,56 @@ The builder is a node editor that needs no GPU and only the Python standard libr
   skipped and why, and what would have been logged or fired. Tests need Argus running for the model;
   the builder can start a paused copy for you.
 - **Save it:** **Compile & export → Save to Argus** checks the tree and writes `argus/<name>.json`.
-  A running Argus switches to `tree.json` on its next frame when you save over it.
+  A running Argus notices when the tree file it's running (`--tree`, default `tree.json`) changes,
+  and switches to the new version on its next frame without a restart. Changes to Argus's own code
+  need a restart.
 
 ## Results, actions and the event log
 
 - **Results** are labels such as "Delivery". The results a frame reaches become its headline.
 - **Actions** hang off rules: **snapshot** (the full-size frame and a .json of the answers),
   **log** (a row in the event log), **webhook** (POSTs the event as JSON) and **notify** (a desktop
-  alert). Each one can wait for several frames (one missed frame in between is fine), fire once per occurrence and keep a
-  cooldown, so a person standing at the door gives one snapshot, not one a second.
+  alert). Each action has its own settings: how many frames its rule must match first, whether it
+  fires once per occurrence, and a cooldown. So a person standing at the door gives one snapshot,
+  not one a second. A log action and a snapshot action on the same rule can need different numbers
+  of frames.
 - **The event log** records results you tick with "Log when this happens": a row when it starts, a
-  row when it ends with how long it lasted, or a row on every frame. It's kept as CSV or JSON lines
-  (one file a day) or a SQLite database. Columns: time, camera, event, result, duration, the
-  sentence, all results on that frame, frame number, a note, and every answer.
+  row when it ends with how long it lasted, or a row on every frame. Each logged result has its own
+  frame count too. It's kept as CSV or JSON lines (one file a day) or a SQLite database. Columns:
+  time, camera, event, result, duration, the sentence, all results on that frame, frame number, a
+  note, and every answer.
+
+### Frames are about seconds, not fractions of one
+
+Each camera is analysed at most once per `--interval` (default 1 s), so **5 frames is about 5
+seconds** on that camera, longer with several cameras or a big tree. Each camera counts its own
+frames. One missed frame in between doesn't reset a count; two in a row do. With 1 frame, any miss
+resets it. The builder's **▶ Test** panel shows the count building up frame by frame.
+
+## What the terminal shows, and what gets saved
+
+The terminal has two kinds of lines, and they follow different settings:
+
+| Line | Meaning | Follows |
+|---|---|---|
+| `▶ Armed person — …` | The camera's status changed | `stable_ticks` in `argus/config.json` (default 2): a new headline has to hold that many frames in a row. The same for every camera and result |
+| `◉ snap_visitor (snapshot): …` | An action fired | That action's frame count, once and cooldown in the tree |
+| `≡ logged: Delivery started` | A logged result started or ended | That result's "Log when this happens" settings in the tree |
+| `· snap_visitor didn't fire: the rule matched 3 frames, it needs 5` | A rule matched for a while but stopped before its frame count | The action's frame count |
+| `✕ …`, `… Waiting for GPU memory` | Problems with the camera, the model or the GPU | |
+
+So a status line can appear without any action firing: it needs 2 frames, while an action may need
+more. Both kinds of line show up in `argus.log`, but only actions and logged results write to the
+event log.
+
+What ends up in `argus/logs/` (or `DIR/logs/` with `--path`):
+
+| File | What's in it |
+|---|---|
+| `argus.log` | Every terminal line, with the date. A plain record of what happened, for reading back later |
+| `events-YYYY-MM-DD.csv` (or `.jsonl`, or `events.db`) | The event log: only rows the tree asks for, from **log** actions and logged results. Open it in a spreadsheet |
+
+Snapshots go to `argus/snapshots/<action>/` as a `.jpg` with a `.json` of the answers beside it.
 
 ## The dashboard (optional)
 
