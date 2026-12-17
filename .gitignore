@@ -29,6 +29,8 @@ argus/*.json
 *.mp4
 *.mkv
 *.tmp
+!docs/*.png
+!docs/*.jpg
 
 # Local-only files in this folder
 .claude/

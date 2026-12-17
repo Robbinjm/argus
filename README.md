@@ -8,6 +8,9 @@ language. It can log events with timestamps, save snapshots, call webhooks and s
 Everything runs on your own GPU and frames never leave the machine; the network is only used to
 fetch the model from Hugging Face and for webhooks you set up.
 
+![The tree builder editing the example tree: decision nodes wired to results, snapshots, a desktop alert and logged results](docs/builder.png)
+*The tree builder, editing the example tree `argus/tree.front-door.json`.*
+
 ```
 $ argus --tree argus/tree.front-door.json -s door=rtsp://user:pass@192.168.1.50/stream
 Argus

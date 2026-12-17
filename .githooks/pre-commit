@@ -5,7 +5,7 @@
 status=0
 staged=$(git diff --cached --name-only --diff-filter=AM)
 
-output=$(printf '%s\n' "$staged" | grep -E '(^|/)(logs|snapshots|\.tree-history)/|(^|/)config\.json$|(^|/)cameras[^/]*\.txt$|\.(jpe?g|png|mp4|mkv|db|log|sources)$|(^|/)events-[^/]*\.(csv|jsonl)$')
+output=$(printf '%s\n' "$staged" | grep -vE '^docs/[^/]+\.(png|jpe?g)$' | grep -E '(^|/)(logs|snapshots|\.tree-history)/|(^|/)config\.json$|(^|/)cameras[^/]*\.txt$|\.(jpe?g|png|mp4|mkv|db|log|sources)$|(^|/)events-[^/]*\.(csv|jsonl)$')
 if [ -n "$output" ]; then
     echo "pre-commit: these look like Argus output or camera settings, not code:" >&2
     printf '  %s\n' $output >&2
