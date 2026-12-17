@@ -3,13 +3,31 @@ __pycache__/
 *.pyc
 .venv
 
-# Argus's local state: camera settings (they can hold passwords), outputs and your own trees
+# Argus's output, wherever it goes (the default argus/ folder or a --path DIR inside the repo)
+logs/
+snapshots/
+events-*.csv
+events-*.jsonl
+events.db*
+*.log
+
+# Camera settings and lists: they can hold passwords
 argus/config.json
-argus/logs/
-argus/snapshots/
-argus/.tree-history/
+cameras*.txt
+*.sources
+.env
+
+# Your own trees and the builder's backups; only the example is shared
 argus/*.json
 !argus/tree.front-door.json
+.tree-history/
+
+# Test media and stray frames
+*.jpg
+*.jpeg
+*.png
+*.mp4
+*.mkv
 *.tmp
 
 # Local-only files in this folder

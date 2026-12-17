@@ -190,6 +190,16 @@ bin/argus                    launcher
 [Clef-flash](https://huggingface.co/Cloudflare/clef-flash) is by Cloudflare, released under
 Apache-2.0 and post-trained from Qwen3.5-9B.
 
+## Developing
+
+Logs, snapshots, camera settings, your own trees and test media are ignored by git (see
+`.gitignore`). A pre-commit check also refuses commits that include Argus output or a camera
+address with a real password. Turn it on once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## License
 
 MIT; see [LICENSE](LICENSE). Clef-flash itself is under its own Apache-2.0 license.

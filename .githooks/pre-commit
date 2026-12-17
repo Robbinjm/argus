@@ -1,0 +1,26 @@
+#!/bin/sh
+# Stops a commit that would publish Argus output or a camera password.
+# Active once per clone with:  git config core.hooksPath .githooks
+# To skip it for one commit:   git commit --no-verify
+status=0
+staged=$(git diff --cached --name-only --diff-filter=AM)
+
+output=$(printf '%s\n' "$staged" | grep -E '(^|/)(logs|snapshots|\.tree-history)/|(^|/)config\.json$|(^|/)cameras[^/]*\.txt$|\.(jpe?g|png|mp4|mkv|db|log|sources)$|(^|/)events-[^/]*\.(csv|jsonl)$')
+if [ -n "$output" ]; then
+    echo "pre-commit: these look like Argus output or camera settings, not code:" >&2
+    printf '  %s\n' $output >&2
+    echo "  Unstage them with: git restore --staged <file>" >&2
+    status=1
+fi
+
+# user:secret@ in an address, other than the user:pass / user:password placeholders. Only file:line is printed.
+for f in $(printf '%s\n' "$staged" | grep -v '^\.githooks/'); do
+    lines=$(git show ":$f" 2>/dev/null | grep -nIE '[a-z][a-z0-9+.-]*://[^/:@[:space:]"<>]+:[^/@[:space:]"<>]+@' \
+            | grep -vE '://user:(pass|password)@' | cut -d: -f1 | tr '\n' ' ')
+    if [ -n "$lines" ]; then
+        echo "pre-commit: $f has what looks like a real camera or server password on line(s) $lines" >&2
+        status=1
+    fi
+done
+[ $status -eq 0 ] || echo "Nothing was committed." >&2
+exit $status
